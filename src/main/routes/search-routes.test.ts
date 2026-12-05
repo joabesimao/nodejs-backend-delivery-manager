@@ -29,7 +29,7 @@ beforeEach(() => {
   jest.spyOn(console, "info").mockImplementation(() => undefined);
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
   jest.spyOn(console, "error").mockImplementation(() => undefined);
-  mockAuthenticatedAccount(prisma, makeFakeAccount({ role: "entregador" }));
+  mockAuthenticatedAccount(prisma, makeFakeAccount({ role: "user" }));
   prisma.orderDelivery.findMany.mockResolvedValue([]);
   prisma.client.findMany.mockResolvedValue([]);
   prisma.deliveryman.findMany.mockResolvedValue([]);
@@ -40,6 +40,16 @@ describe("GET /api/search", () => {
     const response = await request(app).get("/api/search").query({ q: "ma" });
     expect(response.status).toBe(401);
     expect(response.body).toEqual({ error: "Unauthorized" });
+  });
+
+  test("responde 403 para entregador", async () => {
+    mockAuthenticatedAccount(prisma, makeFakeAccount({ role: "entregador" }));
+    const response = await request(app)
+      .get("/api/search")
+      .set("x-access-token", token)
+      .query({ q: "ma" });
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ error: "Access Denied" });
   });
 
   test.each([undefined, "", " a "])(
