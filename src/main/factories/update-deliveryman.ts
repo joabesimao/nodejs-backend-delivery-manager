@@ -2,11 +2,11 @@ import { DbUpdateDeliveryman } from "../../data/usecases/deliveryman-usecases/up
 import { UpdateDeliverymanController } from "../../presentation/controllers/deliveryman-controllers/update-deliveryman/update-deliveryman";
 import { Controller } from "../../presentation/protocols/controller";
 import { makeUpdateDeliverymanValidation } from "./update-deliveryman-validation";
-import { makeDeliverymanRepository } from "./repositories";
+import { makeAccountRepository, makeDeliverymanRepository } from "./repositories";
 
 export const makeUpdateDeliverymanController = (): Controller => {
   const deliverymanRepository = makeDeliverymanRepository();
-  const updateDeliveryman = new DbUpdateDeliveryman(deliverymanRepository);
+  const updateDeliveryman = new DbUpdateDeliveryman(deliverymanRepository, makeAccountRepository(), deliverymanRepository);
   const validation = makeUpdateDeliverymanValidation();
   return new UpdateDeliverymanController(updateDeliveryman, validation);
 };

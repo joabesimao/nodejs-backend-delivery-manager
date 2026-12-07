@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-import { CpfInUseError, QualificationInUseError } from "../../../../domain/errors";
+import { CpfInUseError, DeliverymanAccountInUseError, QualificationInUseError } from "../../../../domain/errors";
 import { DeliverymanMysqlRepository } from "./deliveryman-repository";
 
 const makeFakeDeliveryman = () => ({
@@ -102,7 +102,7 @@ describe("Deliveryman MySql Repository", () => {
       const { sut, prisma } = makeSut();
       await sut.add(fakeAddDeliveryman);
       expect(prisma.deliveryman.create).toHaveBeenCalledWith({
-        data: { ...fakeAddDeliveryman, cpf: "12345678901" },
+        data: { ...fakeAddDeliveryman, cpf: "12345678901", accountId: null },
       });
     });
 
@@ -110,7 +110,7 @@ describe("Deliveryman MySql Repository", () => {
       const { sut, prisma } = makeSut();
       await sut.add({ ...fakeAddDeliveryman, cpf: "" });
       expect(prisma.deliveryman.create).toHaveBeenCalledWith({
-        data: { ...fakeAddDeliveryman, cpf: null },
+        data: { ...fakeAddDeliveryman, cpf: null, accountId: null },
       });
     });
 
@@ -178,6 +178,70 @@ describe("Deliveryman MySql Repository", () => {
     });
   });
 
+  describe("accountId", () => {
+    test("Should send accountId on create", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.add({ ...makeFakeAddDeliveryman(), accountId: 5 });
+      expect(prisma.deliveryman.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ accountId: 5 }),
+      });
+    });
+
+    test("Should send accountId null on update when null is provided", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.update(1, { accountId: null });
+      expect(prisma.deliveryman.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { accountId: null },
+      });
+    });
+
+    test("Should send accountId on update when a number is provided", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.update(1, { accountId: 5 });
+      expect(prisma.deliveryman.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { accountId: 5 },
+      });
+    });
+
+    test("Should not include accountId on update when it is absent", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.update(1, { name: "new_name" });
+      const call = prisma.deliveryman.update.mock.calls[0][0];
+      expect(call.data).not.toHaveProperty("accountId");
+    });
+  });
+
+  describe("findByAccountId()", () => {
+    test("Should call prisma.deliveryman.findUnique with the accountId", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.findByAccountId(5);
+      expect(prisma.deliveryman.findUnique).toHaveBeenCalledWith({
+        where: { accountId: 5 },
+        select: { id: true },
+      });
+    });
+
+    test("Should return the record if found", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.findUnique.mockResolvedValueOnce({ id: 3 });
+      expect(await sut.findByAccountId(5)).toEqual({ id: 3 });
+    });
+
+    test("Should return null if not found", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.findUnique.mockResolvedValueOnce(null);
+      expect(await sut.findByAccountId(5)).toBeNull();
+    });
+
+    test("Should throw if prisma.deliveryman.findUnique throws", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.findUnique.mockRejectedValueOnce(new Error());
+      await expect(sut.findByAccountId(5)).rejects.toThrow();
+    });
+  });
+
   describe("deleteOne()", () => {
     test("Should call prisma.deliveryman.delete with correct id", async () => {
       const { sut, prisma } = makeSut();
@@ -223,6 +287,18 @@ describe("Deliveryman MySql Repository", () => {
       const { sut, prisma } = makeSut();
       prisma.deliveryman.update.mockRejectedValueOnce(makeUniqueError(["numberQualification"]));
       await expect(sut.update(1, { numberQualification: "1" })).rejects.toBeInstanceOf(QualificationInUseError);
+    });
+
+    test("Should throw DeliverymanAccountInUseError if create fails on the accountId unique constraint", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.create.mockRejectedValueOnce(makeUniqueError(["accountId"]));
+      await expect(sut.add({ ...makeFakeAddDeliveryman(), accountId: 5 })).rejects.toBeInstanceOf(DeliverymanAccountInUseError);
+    });
+
+    test("Should throw DeliverymanAccountInUseError if update fails on the accountId unique constraint", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.update.mockRejectedValueOnce(makeUniqueError(["accountId"]));
+      await expect(sut.update(1, { accountId: 5 })).rejects.toBeInstanceOf(DeliverymanAccountInUseError);
     });
 
     test("Should rethrow unique errors on other fields as they are", async () => {

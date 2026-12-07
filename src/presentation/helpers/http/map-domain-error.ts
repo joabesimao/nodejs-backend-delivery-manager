@@ -6,8 +6,11 @@ import {
   ChatMessageNotFoundError,
   ChatPermissionDeniedError,
   CpfInUseError,
+  DeliverymanAccountInUseError,
+  DeliverymanAccountNotFoundError,
   EmailInUseError,
   InvalidChatMessageError,
+  InvalidDeliverymanAccountRoleError,
   InvalidKmError,
   LastAdminError,
   NotFoundError,
@@ -40,6 +43,7 @@ const domainErrorMappings: Array<[ErrorClass[], (error: Error) => HttpResponse]>
     [
       AccountInUseError,
       CpfInUseError,
+      DeliverymanAccountInUseError,
       PlateInUseError,
       QualificationInUseError,
       OrderStatusTransitionError,
@@ -48,8 +52,14 @@ const domainErrorMappings: Array<[ErrorClass[], (error: Error) => HttpResponse]>
     ],
     conflict,
   ],
-  [[InvalidKmError, BarcodeInUseError, InvalidChatMessageError], badRequest],
-  [[ChatAccountNotFoundError, ChatMessageNotFoundError], notFound],
+  [
+    [InvalidKmError, BarcodeInUseError, InvalidChatMessageError, InvalidDeliverymanAccountRoleError],
+    badRequest,
+  ],
+  [
+    [ChatAccountNotFoundError, ChatMessageNotFoundError, DeliverymanAccountNotFoundError],
+    notFound,
+  ],
   [[NotFoundError], () => noExists()],
 ];
 

@@ -16,7 +16,7 @@ export class UpdateDeliverymanController implements Controller {
       const { id } = httpRequest.params;
       const error = await this.validation.validate(httpRequest.body);
       if (error) {
-        return badRequest(error);
+        return mapDomainError(error) ?? badRequest(error);
       }
       const result = await this.updateDeliveryman.update(Number(id), httpRequest.body);
       return ok(result);

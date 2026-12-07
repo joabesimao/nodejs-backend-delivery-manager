@@ -5,6 +5,7 @@ export interface UpdateDeliverymanModel {
   lastName?: string;
   phone?: string;
   numberQualification?: string;
+  accountId?: number | null;
 }
 
 export interface UpdateDeliveryman {

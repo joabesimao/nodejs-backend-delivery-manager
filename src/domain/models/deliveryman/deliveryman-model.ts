@@ -5,4 +5,5 @@ export interface Deliveryman {
   numberQualification: string;
   phone: string;
   cpf?: string;
+  accountId?: number | null;
 }

@@ -18,6 +18,7 @@ model Account {
   active                   Boolean        @default(true)
   unitStoreId              Int?
   unitStore                UnitStore?     @relation(fields: [unitStoreId], references: [id])
+  deliveryman              Deliveryman?
   messages                 ChatMessage[]
   notifications            Notification[]
   refreshTokenHash         String?        @db.VarChar(64)
@@ -109,6 +110,8 @@ model Deliveryman {
   numberQualification String          @unique
   phone               String          @unique
   cpf                 String?         @unique
+  accountId           Int?            @unique
+  account             Account?        @relation(fields: [accountId], references: [id], onDelete: SetNull)
   deliveries          OrderDelivery[]
   vehicles            Vehicle[]
   oilChangeLogs       OilChangeLog[]
