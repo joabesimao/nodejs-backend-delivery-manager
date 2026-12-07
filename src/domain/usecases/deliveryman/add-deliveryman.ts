@@ -6,6 +6,7 @@ export interface AddDeliverymanModel {
   numberQualification: string;
   phone: string;
   cpf: string;
+  accountId?: number | null;
 }
 
 export interface AddDeliveryman {

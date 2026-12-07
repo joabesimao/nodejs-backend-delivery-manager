@@ -17,3 +17,6 @@ export * from "./chat-account-not-found-error";
 export * from "./chat-message-not-found-error";
 export * from "./chat-permission-denied-error";
 export * from "./invalid-chat-message-error";
+export * from "./deliveryman-account-not-found-error";
+export * from "./invalid-deliveryman-account-role-error";
+export * from "./deliveryman-account-in-use-error";

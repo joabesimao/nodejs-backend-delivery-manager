@@ -82,4 +82,29 @@ describe("OptionalFieldTypeValidation", () => {
       expect(error).toBeFalsy();
     });
   });
+
+  describe("positiveInteger field", () => {
+    const makeSut = (): OptionalFieldTypeValidation =>
+      new OptionalFieldTypeValidation("accountId", "positiveInteger");
+
+    test("Should not return if field is absent", () => {
+      expect(makeSut().validate({})).toBeFalsy();
+    });
+
+    test("Should not return if field is null", () => {
+      expect(makeSut().validate({ accountId: null })).toBeFalsy();
+    });
+
+    test("Should not return if field is a positive integer", () => {
+      expect(makeSut().validate({ accountId: 5 })).toBeFalsy();
+      expect(makeSut().validate({ accountId: 2147483647 })).toBeFalsy();
+    });
+
+    test.each([["a string", "5"], ["zero", 0], ["a negative", -1], ["a decimal", 1.5], ["NaN", NaN], ["a boolean", true], ["above INT4 range", 2147483648]])(
+      "Should return InvalidParamError if field is %s",
+      (_, value) => {
+        expect(makeSut().validate({ accountId: value })).toEqual(new InvalidParamError("accountId"));
+      },
+    );
+  });
 });

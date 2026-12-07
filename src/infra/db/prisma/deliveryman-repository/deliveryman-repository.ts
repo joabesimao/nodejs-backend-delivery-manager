@@ -6,16 +6,17 @@ import { UpdateDeliverymanRepository } from "../../../../data/protocols/db/deliv
 import { Deliveryman } from "../../../../domain/models/deliveryman/deliveryman-model";
 import { AddDeliverymanModel } from "../../../../domain/usecases/deliveryman/add-deliveryman";
 import { onlyDigits } from "../helpers/only-digits";
-import { CpfInUseError, QualificationInUseError } from "../../../../domain/errors";
+import { CpfInUseError, DeliverymanAccountInUseError, QualificationInUseError } from "../../../../domain/errors";
 import { rethrowUniqueError } from "../helpers/prisma-errors";
 import { ExistsDeliverymanByCpfRepository } from "../../../../data/protocols/db/deliveryman/exists-deliveryman-by-cpf";
+import { FindDeliverymanByAccountIdRepository } from "../../../../data/protocols/db/deliveryman/find-deliveryman-by-account-id";
 import { ExistsDeliverymanByQualificationRepository } from "../../../../data/protocols/db/deliveryman/exists-deliveryman-by-qualification";
 
 const normalizeCpf = (cpf?: string | null): string | null =>
   (cpf && onlyDigits(cpf)) || null;
 
 export class DeliverymanMysqlRepository
-  implements LoadDeliverymanRepository, AddDeliverymanRepository, UpdateDeliverymanRepository, DeleteDeliverymanRepository, ExistsDeliverymanByCpfRepository, ExistsDeliverymanByQualificationRepository {
+  implements LoadDeliverymanRepository, AddDeliverymanRepository, UpdateDeliverymanRepository, DeleteDeliverymanRepository, ExistsDeliverymanByCpfRepository, ExistsDeliverymanByQualificationRepository, FindDeliverymanByAccountIdRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async existsByCpf(cpf: string): Promise<boolean> {
@@ -30,6 +31,13 @@ export class DeliverymanMysqlRepository
       where: { numberQualification },
     });
     return !!deliveryman;
+  }
+
+  async findByAccountId(accountId: number): Promise<{ id: number } | null> {
+    return await this.prisma.deliveryman.findUnique({
+      where: { accountId },
+      select: { id: true },
+    });
   }
 
   async loadAll(): Promise<Deliveryman[]> {
@@ -53,12 +61,14 @@ export class DeliverymanMysqlRepository
           numberQualification: deliveryman.numberQualification,
           phone: deliveryman.phone,
           cpf: normalizeCpf(deliveryman.cpf),
+          accountId: deliveryman.accountId ?? null,
         },
       });
     } catch (error) {
       rethrowUniqueError(error, {
         cpf: () => new CpfInUseError(),
         numberQualification: () => new QualificationInUseError(),
+        accountId: () => new DeliverymanAccountInUseError(),
       });
     }
   }
@@ -73,12 +83,14 @@ export class DeliverymanMysqlRepository
           ...(data.phone && { phone: data.phone }),
           ...(data.numberQualification && { numberQualification: data.numberQualification }),
           ...(data.cpf !== undefined && { cpf: normalizeCpf(data.cpf) }),
+          ...(data.accountId !== undefined && { accountId: data.accountId }),
         },
       });
     } catch (error) {
       rethrowUniqueError(error, {
         cpf: () => new CpfInUseError(),
         numberQualification: () => new QualificationInUseError(),
+        accountId: () => new DeliverymanAccountInUseError(),
       });
     }
   }

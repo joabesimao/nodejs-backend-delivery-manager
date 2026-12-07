@@ -3,6 +3,11 @@ import { HttpRequest } from "../../../protocols/http";
 import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
 import { Validation } from "../../../protocols/validation";
 import { MissingParamError } from "../../../errors";
+import {
+  DeliverymanAccountInUseError,
+  DeliverymanAccountNotFoundError,
+  InvalidDeliverymanAccountRoleError,
+} from "../../../../domain/errors";
 import { Deliveryman } from "../../../../domain/models/deliveryman/deliveryman-model";
 import {
   AddDeliveryman,
@@ -106,5 +111,16 @@ describe("AddDeliveryman Controller", () => {
       .mockReturnValueOnce(new MissingParamError("name"));
     const httpResponse = await sut.handle(makeFakeRequest());
     expect(httpResponse).toEqual(badRequest(new MissingParamError("name")));
+  });
+
+  test.each([
+    ["DeliverymanAccountInUseError", new DeliverymanAccountInUseError(), 409],
+    ["DeliverymanAccountNotFoundError", new DeliverymanAccountNotFoundError(), 404],
+    ["InvalidDeliverymanAccountRoleError", new InvalidDeliverymanAccountRoleError(), 400],
+  ])("Should map AddDeliveryman throwing %s to %i", async (_, error, statusCode) => {
+    const { sut, addDeliverymanStub } = makeSut();
+    jest.spyOn(addDeliverymanStub, "add").mockRejectedValueOnce(error);
+    const httpResponse = await sut.handle(makeFakeRequest());
+    expect(httpResponse).toEqual({ statusCode, body: error });
   });
 });

@@ -3,7 +3,10 @@ import {
   AccountInUseError,
   BarcodeInUseError,
   CpfInUseError,
+  DeliverymanAccountInUseError,
+  DeliverymanAccountNotFoundError,
   EmailInUseError,
+  InvalidDeliverymanAccountRoleError,
   InvalidKmError,
   LastAdminError,
   NotFoundError,
@@ -37,6 +40,7 @@ describe("mapDomainError", () => {
     ["OrderStatusTransitionError", new OrderStatusTransitionError("delivered")],
     ["ResourceInUseError", new ResourceInUseError()],
     ["VehicleInUseError", new VehicleInUseError()],
+    ["DeliverymanAccountInUseError", new DeliverymanAccountInUseError()],
   ])("should map %s to 409 with the same error as body", (_, error) => {
     expect(mapDomainError(error)).toEqual({ statusCode: 409, body: error });
   });
@@ -44,8 +48,14 @@ describe("mapDomainError", () => {
   test.each([
     ["InvalidKmError", new InvalidKmError()],
     ["BarcodeInUseError", new BarcodeInUseError()],
+    ["InvalidDeliverymanAccountRoleError", new InvalidDeliverymanAccountRoleError()],
   ])("should map %s to 400 with the same error as body", (_, error) => {
     expect(mapDomainError(error)).toEqual({ statusCode: 400, body: error });
+  });
+
+  test("should map DeliverymanAccountNotFoundError to 404 with the same error as body", () => {
+    const error = new DeliverymanAccountNotFoundError();
+    expect(mapDomainError(error)).toEqual({ statusCode: 404, body: error });
   });
 
   test("should map NotFoundError to 404 with NoExistsError body", () => {
