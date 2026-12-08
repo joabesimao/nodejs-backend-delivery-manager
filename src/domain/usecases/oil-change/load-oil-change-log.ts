@@ -1,3 +1,4 @@
+import { ActorContext } from "../../models/actor-context";
 import { OilChangeLog } from "../../models/oil-change/oil-change-log-model";
 
 export interface LoadOilChangeLogParams {
@@ -6,5 +7,5 @@ export interface LoadOilChangeLogParams {
 }
 
 export interface LoadOilChangeLog {
-  load(params?: LoadOilChangeLogParams): Promise<OilChangeLog[]>;
+  load(params?: LoadOilChangeLogParams, context?: ActorContext): Promise<OilChangeLog[]>;
 }

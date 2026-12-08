@@ -8,10 +8,13 @@ export class LoadFuelRefillController implements Controller {
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
       const { vehicleId, deliverymanId } = httpRequest.query || {};
-      const refills = await this.loadFuelRefill.load({
-        ...(vehicleId && { vehicleId: Number(vehicleId) }),
-        ...(deliverymanId && { deliverymanId: Number(deliverymanId) }),
-      });
+      const refills = await this.loadFuelRefill.load(
+        {
+          ...(vehicleId && { vehicleId: Number(vehicleId) }),
+          ...(deliverymanId && { deliverymanId: Number(deliverymanId) }),
+        },
+        { actorAccountId: Number(httpRequest.actor?.id) || undefined }
+      );
       return ok(refills);
     } catch (error) {
       return serverError(error);

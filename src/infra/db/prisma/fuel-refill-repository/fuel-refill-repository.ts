@@ -1,12 +1,11 @@
 import { PrismaClient } from "@prisma/client";
 import { AddFuelRefillRepository } from "../../../../data/protocols/db/fuel-refill/add-fuel-refill";
-import { LoadFuelRefillRepository } from "../../../../data/protocols/db/fuel-refill/load-fuel-refill";
+import { LoadFuelRefillRepository, LoadFuelRefillRepositoryParams } from "../../../../data/protocols/db/fuel-refill/load-fuel-refill";
 import { FindFuelRefillByIdRepository } from "../../../../data/protocols/db/fuel-refill/find-fuel-refill-by-id";
 import { UpdateFuelRefillRepository } from "../../../../data/protocols/db/fuel-refill/update-fuel-refill";
 import { DeleteFuelRefillRepository } from "../../../../data/protocols/db/fuel-refill/delete-fuel-refill";
 import { RecalculateFuelRefillKmRepository } from "../../../../data/protocols/db/fuel-refill/recalculate-fuel-refill-km";
 import { FuelRefill } from "../../../../domain/models/fuel-refill/fuel-refill-model";
-import { LoadFuelRefillParams } from "../../../../domain/usecases/fuel-refill/load-fuel-refill";
 import { UpdateFuelRefillModel } from "../../../../domain/usecases/fuel-refill/update-fuel-refill";
 
 type DecimalLike = { toString(): string } | number;
@@ -66,11 +65,12 @@ export class FuelRefillMysqlRepository
     return result && toFuelRefill(result);
   }
 
-  async loadAll(params?: LoadFuelRefillParams): Promise<FuelRefill[]> {
+  async loadAll(params?: LoadFuelRefillRepositoryParams): Promise<FuelRefill[]> {
     const results = await this.prisma.fuelRefill.findMany({
       where: {
         ...(params?.vehicleId && { vehicleId: params.vehicleId }),
         ...(params?.deliverymanId && { deliverymanId: params.deliverymanId }),
+        ...(params?.vehicleDeliverymanId !== undefined && { vehicle: { deliverymanId: params.vehicleDeliverymanId } }),
       },
       include: { vehicle: true, deliveryman: true },
       orderBy: [{ refillDate: "desc" }, { id: "desc" }],

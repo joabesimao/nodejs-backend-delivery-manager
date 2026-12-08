@@ -1,5 +1,9 @@
 import { Vehicle } from "../../../../domain/models/vehicle/vehicle-model";
 
+export interface LoadVehicleFilter {
+  deliverymanId?: number;
+}
+
 export interface LoadVehicleRepository {
-  loadAll(): Promise<Vehicle[]>;
+  loadAll(filter?: LoadVehicleFilter): Promise<Vehicle[]>;
 }

@@ -14,6 +14,7 @@ const makeFakePrisma = () => ({
   vehicle: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([makeFakeVehicle()]),
+    findUnique: jest.fn().mockResolvedValue(makeFakeVehicle()),
     create: jest.fn().mockResolvedValue(makeFakeVehicle()),
     update: jest.fn().mockResolvedValue(makeFakeVehicle()),
     delete: jest.fn().mockResolvedValue({}),
@@ -45,6 +46,15 @@ describe("Vehicle MySql Repository", () => {
       });
     });
 
+    test("Should filter by deliverymanId when provided", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.loadAll({ deliverymanId: 7 });
+      expect(prisma.vehicle.findMany).toHaveBeenCalledWith({
+        where: { deliverymanId: 7 },
+        orderBy: { plate: "asc" },
+      });
+    });
+
     test("Should return a list of vehicles on success", async () => {
       const { sut } = makeSut();
       const vehicles = await sut.loadAll();
@@ -55,6 +65,20 @@ describe("Vehicle MySql Repository", () => {
       const { sut, prisma } = makeSut();
       prisma.vehicle.findMany.mockRejectedValueOnce(new Error());
       await expect(sut.loadAll()).rejects.toThrow();
+    });
+  });
+
+  describe("loadById()", () => {
+    test("Should call prisma.vehicle.findUnique with the id", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.loadById(1);
+      expect(prisma.vehicle.findUnique).toHaveBeenCalledWith({ where: { id: 1 } });
+    });
+
+    test("Should return null when the vehicle does not exist", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.vehicle.findUnique.mockResolvedValueOnce(null);
+      expect(await sut.loadById(1)).toBeNull();
     });
   });
 

@@ -95,6 +95,16 @@ describe("FuelRefill MySql Repository", () => {
       });
     });
 
+    test("Should combine the vehicle owner filter with the other filters", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.loadAll({ vehicleId: 1, deliverymanId: 2, vehicleDeliverymanId: 7 });
+      expect(prisma.fuelRefill.findMany).toHaveBeenCalledWith({
+        where: { vehicleId: 1, deliverymanId: 2, vehicle: { deliverymanId: 7 } },
+        include: { vehicle: true, deliveryman: true },
+        orderBy: [{ refillDate: "desc" }, { id: "desc" }],
+      });
+    });
+
     test("Should throw if prisma.fuelRefill.findMany throws", async () => {
       const { sut, prisma } = makeSut();
       prisma.fuelRefill.findMany.mockRejectedValueOnce(new Error());

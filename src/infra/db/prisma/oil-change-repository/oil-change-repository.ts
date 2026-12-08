@@ -1,14 +1,13 @@
 import { PrismaClient } from "@prisma/client";
 import { AddOilChangeLogRepository } from "../../../../data/protocols/db/oil-change/add-oil-change-log";
 import { LoadOilChangeConfigRepository } from "../../../../data/protocols/db/oil-change/load-oil-change-config";
-import { LoadOilChangeLogRepository } from "../../../../data/protocols/db/oil-change/load-oil-change-log";
+import { LoadOilChangeLogRepository, LoadOilChangeLogRepositoryParams } from "../../../../data/protocols/db/oil-change/load-oil-change-log";
 import { FindOilChangeLogByIdRepository } from "../../../../data/protocols/db/oil-change/find-oil-change-log-by-id";
 import { UpdateOilChangeLogRepository } from "../../../../data/protocols/db/oil-change/update-oil-change-log";
 import { DeleteOilChangeLogRepository } from "../../../../data/protocols/db/oil-change/delete-oil-change-log";
 import { UpdateOilChangeConfigRepository } from "../../../../data/protocols/db/oil-change/update-oil-change-config";
 import { OilChangeConfig } from "../../../../domain/models/oil-change/oil-change-config-model";
 import { OilChangeLog } from "../../../../domain/models/oil-change/oil-change-log-model";
-import { LoadOilChangeLogParams } from "../../../../domain/usecases/oil-change/load-oil-change-log";
 import { UpdateOilChangeLogModel } from "../../../../domain/usecases/oil-change/update-oil-change-log";
 
 const DEFAULT_INTERVAL_KM = 800;
@@ -60,11 +59,12 @@ export class OilChangeMysqlRepository
     });
   }
 
-  async loadAll(params?: LoadOilChangeLogParams): Promise<OilChangeLog[]> {
+  async loadAll(params?: LoadOilChangeLogRepositoryParams): Promise<OilChangeLog[]> {
     return await this.prisma.oilChangeLog.findMany({
       where: {
         ...(params?.vehicleId && { vehicleId: params.vehicleId }),
         ...(params?.deliverymanId && { deliverymanId: params.deliverymanId }),
+        ...(params?.vehicleDeliverymanId !== undefined && { vehicle: { deliverymanId: params.vehicleDeliverymanId } }),
       },
       include: { vehicle: true, deliveryman: true },
       orderBy: [{ changeDate: "desc" }, { id: "desc" }],

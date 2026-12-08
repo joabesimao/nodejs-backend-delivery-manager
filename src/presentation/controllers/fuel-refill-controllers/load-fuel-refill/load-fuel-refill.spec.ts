@@ -1,3 +1,4 @@
+import { makeFakeActor } from "../../../../test/actor-fixtures";
 import { LoadFuelRefillController } from "./load-fuel-refill";
 import { HttpRequest } from "../../../protocols/http";
 import { ok, serverError } from "../../../helpers/http/http-helper";
@@ -44,7 +45,14 @@ describe("LoadFuelRefill Controller", () => {
     const { sut, loadFuelRefillStub } = makeSut();
     const loadSpy = jest.spyOn(loadFuelRefillStub, "load");
     await sut.handle(makeFakeRequest());
-    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 });
+    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 }, { actorAccountId: undefined });
+  });
+
+  test("Should pass the authenticated account as the actor", async () => {
+    const { sut, loadFuelRefillStub } = makeSut();
+    const loadSpy = jest.spyOn(loadFuelRefillStub, "load");
+    await sut.handle({ ...makeFakeRequest(), actor: makeFakeActor({ id: 5 }) });
+    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 }, { actorAccountId: 5 });
   });
 
   test("Should return 500 if LoadFuelRefill throws", async () => {

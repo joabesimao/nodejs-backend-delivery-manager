@@ -1,3 +1,4 @@
+import { ActorContext } from "../../models/actor-context";
 import { FuelRefill } from "../../models/fuel-refill/fuel-refill-model";
 
 export interface LoadFuelRefillParams {
@@ -6,5 +7,5 @@ export interface LoadFuelRefillParams {
 }
 
 export interface LoadFuelRefill {
-  load(params?: LoadFuelRefillParams): Promise<FuelRefill[]>;
+  load(params?: LoadFuelRefillParams, context?: ActorContext): Promise<FuelRefill[]>;
 }
