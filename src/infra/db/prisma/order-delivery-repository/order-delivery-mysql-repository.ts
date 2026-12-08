@@ -18,8 +18,10 @@ import { AddOrderDeliveryModel } from "../../../../domain/usecases/order-deliver
 import { emitDeliveryRealtime } from "../../../../main/realtime/realtime-state";
 import {
   getAccountScope,
+  orderScopeWhere,
   resolveRootStoreId,
 } from "../helpers/store-scope";
+import { NotFoundError } from "../../../../domain/errors/not-found-error";
 import { rethrowDeleteError } from "../helpers/prisma-errors";
 
 export class OrderDeliveryMySqlRepository
@@ -39,14 +41,7 @@ export class OrderDeliveryMySqlRepository
       : null;
 
     const allOrderDelivery = await this.prisma.orderDelivery.findMany({
-      where:
-        scope && scope.visibleUnitIds.length > 0
-          ? {
-              unitStoreId: {
-                in: scope.visibleUnitIds,
-              },
-            }
-          : undefined,
+      where: orderScopeWhere(scope),
       include: {
         unitStore: true,
         deliveryman: true,
@@ -150,35 +145,50 @@ export class OrderDeliveryMySqlRepository
     id: number,
     accountId?: number,
   ): Promise<OrderDeliveryModel> {
-    const orderById = await this.prisma.orderDelivery.findUnique({
-      where: { id: Number(id) },
-      include: {
-        unitStore: true,
-        deliveryman: true,
-        Register: {
-          include: {
-            client: true,
-            address: true,
-          },
+    const scope = accountId
+      ? await getAccountScope(this.prisma, accountId)
+      : null;
+
+    const include = {
+      unitStore: true,
+      deliveryman: true,
+      Register: {
+        include: {
+          client: true,
+          address: true,
         },
       },
+    };
+
+    if (scope?.deliverymanOnly) {
+      const scopedOrder = await this.prisma.orderDelivery.findFirst({
+        where: { id: Number(id), ...orderScopeWhere(scope) },
+        include,
+      });
+
+      if (!scopedOrder) {
+        throw new NotFoundError();
+      }
+
+      return scopedOrder as unknown as OrderDeliveryModel;
+    }
+
+    const orderById = await this.prisma.orderDelivery.findUnique({
+      where: { id: Number(id) },
+      include,
     });
 
     if (!orderById) {
       return null as unknown as OrderDeliveryModel;
     }
 
-    if (accountId) {
-      const scope = await getAccountScope(this.prisma, accountId);
-
-      if (
-        scope &&
-        scope.visibleUnitIds.length > 0 &&
-        orderById.unitStoreId &&
-        !scope.visibleUnitIds.includes(orderById.unitStoreId)
-      ) {
-        throw new Error("Sem permissao para visualizar entrega dessa loja");
-      }
+    if (
+      scope &&
+      scope.visibleUnitIds.length > 0 &&
+      orderById.unitStoreId &&
+      !scope.visibleUnitIds.includes(orderById.unitStoreId)
+    ) {
+      throw new Error("Sem permissao para visualizar entrega dessa loja");
     }
 
     return orderById as unknown as OrderDeliveryModel;
@@ -205,13 +215,7 @@ export class OrderDeliveryMySqlRepository
         status: {
           in: statusFilter,
         },
-        ...(scope && scope.visibleUnitIds.length > 0
-          ? {
-              unitStoreId: {
-                in: scope.visibleUnitIds,
-              },
-            }
-          : {}),
+        ...orderScopeWhere(scope),
       },
       include: {
         deliveryman: true,
@@ -277,20 +281,65 @@ export class OrderDeliveryMySqlRepository
     id: number,
     info: UpdateOrderDeliveryModel,
   ): Promise<OrderDeliveryModel> {
-    const existingOrder = await this.prisma.orderDelivery.findUnique({
-      where: { id: Number(id) },
-      select: {
-        id: true,
-        unitStoreId: true,
+    const scope = info.accountId
+      ? await getAccountScope(this.prisma, info.accountId)
+      : null;
+
+    const data = {
+      ...(info.amount !== undefined && { amount: Number(info.amount) }),
+      ...(info.quantity !== undefined && { quantity: info.quantity }),
+      ...(info.status === "finished" && {
+        finishedAt: new Date(),
+      }),
+      ...(info.deliverymanId && {
+        deliverymanId: Number(info.deliverymanId),
+      }),
+      ...(info.status && { status: info.status }),
+    };
+
+    const include = {
+      unitStore: true,
+      deliveryman: true,
+      Register: {
+        include: {
+          client: true,
+          address: true,
+        },
       },
-    });
+    };
 
-    if (!existingOrder) {
-      throw new Error("Pedido nao encontrado");
-    }
+    let updateOrder;
 
-    if (info.accountId) {
-      const scope = await getAccountScope(this.prisma, info.accountId);
+    if (scope?.deliverymanOnly) {
+      const { count } = await this.prisma.orderDelivery.updateMany({
+        where: { id: Number(id), ...orderScopeWhere(scope) },
+        data,
+      });
+
+      if (count === 0) {
+        throw new NotFoundError();
+      }
+
+      updateOrder = await this.prisma.orderDelivery.findUnique({
+        where: { id: Number(id) },
+        include,
+      });
+
+      if (!updateOrder) {
+        throw new NotFoundError();
+      }
+    } else {
+      const existingOrder = await this.prisma.orderDelivery.findUnique({
+        where: { id: Number(id) },
+        select: {
+          id: true,
+          unitStoreId: true,
+        },
+      });
+
+      if (!existingOrder) {
+        throw new Error("Pedido nao encontrado");
+      }
 
       if (
         scope &&
@@ -300,32 +349,13 @@ export class OrderDeliveryMySqlRepository
       ) {
         throw new Error("Sem permissao para atualizar entrega dessa loja");
       }
-    }
 
-    const updateOrder = await this.prisma.orderDelivery.update({
-      where: { id: Number(id) },
-      data: {
-        ...(info.amount !== undefined && { amount: Number(info.amount) }),
-        ...(info.quantity !== undefined && { quantity: info.quantity }),
-        ...(info.status === "finished" && {
-          finishedAt: new Date(),
-        }),
-        ...(info.deliverymanId && {
-          deliverymanId: Number(info.deliverymanId),
-        }),
-        ...(info.status && { status: info.status }),
-      },
-      include: {
-        unitStore: true,
-        deliveryman: true,
-        Register: {
-          include: {
-            client: true,
-            address: true,
-          },
-        },
-      },
-    });
+      updateOrder = await this.prisma.orderDelivery.update({
+        where: { id: Number(id) },
+        data,
+        include,
+      });
+    }
 
     const rootStoreId = updateOrder.unitStoreId
       ? await resolveRootStoreId(this.prisma, updateOrder.unitStoreId)

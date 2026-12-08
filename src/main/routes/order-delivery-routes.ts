@@ -6,7 +6,11 @@ import { makeDeleteOrderDeliveryController } from "../factories/delete-order-del
 import { makeLoadOrderByIdController } from "../factories/load-order-delivery-by-id";
 import { makeUpdateOrderDeliveryController } from "../factories/update-order-delivery";
 import { makeLoadOrderDeliveryRankingController } from "../factories/load-order-delivery-ranking";
-import { FIELD_WRITE_ROLES, OPERATOR_WRITE_ROLES } from "../config/roles";
+import {
+  DASHBOARD_READ_ROLES,
+  FIELD_WRITE_ROLES,
+  OPERATOR_WRITE_ROLES,
+} from "../config/roles";
 import { auth } from "../middlewares/auth";
 
 export default (router: Router): void => {
@@ -17,7 +21,7 @@ export default (router: Router): void => {
   );
   router.get(
     "/orderDelivery/ranking/deliveryman",
-    auth(),
+    auth(DASHBOARD_READ_ROLES),
     adaptRoute(makeLoadOrderDeliveryRankingController()),
   );
   router.get(

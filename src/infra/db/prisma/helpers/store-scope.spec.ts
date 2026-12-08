@@ -1,6 +1,8 @@
+import { PrismaClient } from "@prisma/client";
 import {
   getAccountScope,
   listDescendantUnitIds,
+  orderScopeWhere,
   resolveRootStoreId,
 } from "./store-scope";
 
@@ -11,12 +13,14 @@ interface PrismaStubOptions {
   unitStoreById?: Record<number, UnitStoreRow | null>;
   childrenByParentId?: Record<number, UnitStoreRow[]>;
   accountById?: Record<number, AccountRow | null>;
+  deliverymanByAccountId?: Record<number, { id: number } | null>;
 }
 
-const makePrismaStub = (options: PrismaStubOptions = {}) => {
+const makePrismaStub = (options: PrismaStubOptions = {}): PrismaClient => {
   const unitStoreById = options.unitStoreById ?? {};
   const childrenByParentId = options.childrenByParentId ?? {};
   const accountById = options.accountById ?? {};
+  const deliverymanByAccountId = options.deliverymanByAccountId ?? {};
 
   return {
     unitStore: {
@@ -42,8 +46,14 @@ const makePrismaStub = (options: PrismaStubOptions = {}) => {
         },
       ),
     },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any;
+    deliveryman: {
+      findUnique: jest.fn(
+        async ({ where: { accountId } }: { where: { accountId: number } }) => {
+          return deliverymanByAccountId[accountId] ?? null;
+        },
+      ),
+    },
+  } as unknown as PrismaClient;
 };
 
 describe("store-scope", () => {
@@ -208,6 +218,121 @@ describe("store-scope", () => {
       expect([...(scope?.visibleUnitIds ?? [])].sort((a, b) => a - b)).toEqual(
         [1, 10, 20],
       );
+    });
+
+    test("Should restrict an entregador to the deliveryman linked to the account", async () => {
+      const prisma = makePrismaStub({
+        accountById: { 4: { id: 4, role: "entregador", unitStoreId: 5 } },
+        deliverymanByAccountId: { 4: { id: 8 } },
+      });
+
+      const scope = await getAccountScope(prisma, 4);
+
+      expect(prisma.deliveryman.findUnique).toHaveBeenCalledWith({
+        where: { accountId: 4 },
+        select: { id: true },
+      });
+      expect(scope).toEqual({
+        accountId: 4,
+        role: "branch",
+        unitStoreId: 5,
+        rootStoreId: 5,
+        visibleUnitIds: [5],
+        deliverymanOnly: true,
+        deliverymanId: 8,
+      });
+    });
+
+    test("Should keep the same store scope a branch user of the same unit would have", async () => {
+      const prisma = makePrismaStub({
+        accountById: {
+          4: { id: 4, role: "entregador", unitStoreId: 5 },
+          2: { id: 2, role: "user", unitStoreId: 5 },
+        },
+        unitStoreById: { 5: { id: 5, parentStoreId: 1 }, 1: { id: 1, parentStoreId: null } },
+        deliverymanByAccountId: { 4: { id: 8 } },
+      });
+
+      const entregador = await getAccountScope(prisma, 4);
+      const user = await getAccountScope(prisma, 2);
+
+      expect(entregador).toMatchObject({
+        role: user?.role,
+        unitStoreId: user?.unitStoreId,
+        rootStoreId: 1,
+        visibleUnitIds: user?.visibleUnitIds,
+      });
+    });
+
+    test("Should return a null deliverymanId when the entregador has no linked deliveryman", async () => {
+      const prisma = makePrismaStub({
+        accountById: { 4: { id: 4, role: "entregador", unitStoreId: null } },
+      });
+
+      const scope = await getAccountScope(prisma, 4);
+
+      expect(scope?.deliverymanOnly).toBe(true);
+      expect(scope?.deliverymanId).toBeNull();
+    });
+
+    test("Should not query deliveryman for admin and user accounts", async () => {
+      const prisma = makePrismaStub({
+        accountById: {
+          1: { id: 1, role: "admin", unitStoreId: null },
+          2: { id: 2, role: "user", unitStoreId: 5 },
+        },
+        unitStoreById: { 5: { id: 5, parentStoreId: null } },
+      });
+
+      const adminScope = await getAccountScope(prisma, 1);
+      const userScope = await getAccountScope(prisma, 2);
+
+      expect(prisma.deliveryman.findUnique).not.toHaveBeenCalled();
+      expect(adminScope?.deliverymanOnly).toBeUndefined();
+      expect(userScope?.deliverymanOnly).toBeUndefined();
+    });
+  });
+
+  describe("orderScopeWhere()", () => {
+    const baseScope = {
+      accountId: 1,
+      role: "branch" as const,
+      unitStoreId: 5,
+      rootStoreId: 5,
+      visibleUnitIds: [5],
+    };
+
+    test("Should filter by deliverymanId for a deliverymanOnly scope", () => {
+      expect(
+        orderScopeWhere({
+          ...baseScope,
+          visibleUnitIds: [],
+          deliverymanOnly: true,
+          deliverymanId: 8,
+        }),
+      ).toEqual({ deliverymanId: 8 });
+    });
+
+    test("Should match nothing for a deliverymanOnly scope without linked deliveryman", () => {
+      expect(
+        orderScopeWhere({
+          ...baseScope,
+          visibleUnitIds: [],
+          deliverymanOnly: true,
+          deliverymanId: null,
+        }),
+      ).toEqual({ deliverymanId: -1 });
+    });
+
+    test("Should filter by visibleUnitIds for store scopes", () => {
+      expect(orderScopeWhere({ ...baseScope, visibleUnitIds: [5, 6] })).toEqual({
+        unitStoreId: { in: [5, 6] },
+      });
+    });
+
+    test("Should return undefined when there is no scope or no visible units", () => {
+      expect(orderScopeWhere(null)).toBeUndefined();
+      expect(orderScopeWhere({ ...baseScope, visibleUnitIds: [] })).toBeUndefined();
     });
   });
 });

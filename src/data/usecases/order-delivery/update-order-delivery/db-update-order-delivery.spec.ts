@@ -3,7 +3,7 @@ import { OrderDeliveryModel } from "../../../../domain/models/order-delivery/ord
 import { UpdateOrderDeliveryModel } from "../../../../domain/models/order-delivery/update-order-delivery";
 import { UpdateOrderDeliveryRepository } from "../../../protocols/db/order-delivery/update-order-delivery";
 import { LoadOrderDeliveryByIdRepository } from "../../../protocols/db/order-delivery/load-order-delivery";
-import { OrderFieldChangeDeniedError, OrderStatusTransitionError } from "../../../../domain/errors";
+import { NotFoundError, OrderFieldChangeDeniedError, OrderStatusTransitionError } from "../../../../domain/errors";
 
 const makeFakeUpdateOrderDelivery = (): UpdateOrderDeliveryModel => ({
   amount: 1,
@@ -128,6 +128,20 @@ describe("DbUpdateOrderDelivery", () => {
       accountId: 3,
       accountRole: "entregador",
       ...overrides,
+    });
+
+    test("Should propagate NotFoundError from the scoped load and not update", async () => {
+      const {
+        sut,
+        loadOrderDeliveryByIdRepositoryStub,
+        updateOrderDeliveryRepositoryStub,
+      } = makeSut();
+      jest
+        .spyOn(loadOrderDeliveryByIdRepositoryStub, "getOneOrderOfDelivery")
+        .mockRejectedValueOnce(new NotFoundError());
+      const updateSpy = jest.spyOn(updateOrderDeliveryRepositoryStub, "updateOrder");
+      await expect(sut.update(2, makeInfo())).rejects.toThrow(NotFoundError);
+      expect(updateSpy).not.toHaveBeenCalled();
     });
 
     test("Should load the current order with the requester scope", async () => {
