@@ -8,10 +8,13 @@ export class LoadOilChangeLogController implements Controller {
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
       const { vehicleId, deliverymanId } = httpRequest.query || {};
-      const logs = await this.loadOilChangeLog.load({
-        ...(vehicleId && { vehicleId: Number(vehicleId) }),
-        ...(deliverymanId && { deliverymanId: Number(deliverymanId) }),
-      });
+      const logs = await this.loadOilChangeLog.load(
+        {
+          ...(vehicleId && { vehicleId: Number(vehicleId) }),
+          ...(deliverymanId && { deliverymanId: Number(deliverymanId) }),
+        },
+        { actorAccountId: Number(httpRequest.actor?.id) || undefined }
+      );
       return ok(logs);
     } catch (error) {
       return serverError(error);

@@ -1,9 +1,11 @@
 import { DbLoadOilChangeLog } from "./db-load-oil-change-log";
 import { LoadOilChangeLogRepository } from "../../../protocols/db/oil-change/load-oil-change-log";
+import { makeFakeScope } from "../../../../test/chat-fixtures";
 import { OilChangeLog } from "../../../../domain/models/oil-change/oil-change-log-model";
 
 interface SutTypes {
   sut: DbLoadOilChangeLog;
+  loadAccountScopeRepositoryStub: { loadScope: jest.Mock };
   loadOilChangeLogRepositoryStub: LoadOilChangeLogRepository;
 }
 
@@ -30,8 +32,9 @@ const makeLoadOilChangeLogRepositoryStub = (): LoadOilChangeLogRepository => {
 
 const makeSut = (): SutTypes => {
   const loadOilChangeLogRepositoryStub = makeLoadOilChangeLogRepositoryStub();
-  const sut = new DbLoadOilChangeLog(loadOilChangeLogRepositoryStub);
-  return { sut, loadOilChangeLogRepositoryStub };
+  const loadAccountScopeRepositoryStub = { loadScope: jest.fn().mockResolvedValue(makeFakeScope()) };
+  const sut = new DbLoadOilChangeLog(loadOilChangeLogRepositoryStub, loadAccountScopeRepositoryStub);
+  return { sut, loadOilChangeLogRepositoryStub, loadAccountScopeRepositoryStub };
 };
 
 describe("DbLoadOilChangeLog Usecase", () => {
@@ -40,6 +43,39 @@ describe("DbLoadOilChangeLog Usecase", () => {
     const loadSpy = jest.spyOn(loadOilChangeLogRepositoryStub, "loadAll");
     await sut.load({ vehicleId: 1 });
     expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 });
+  });
+
+  test("Should not query the scope without actor", async () => {
+    const { sut, loadAccountScopeRepositoryStub } = makeSut();
+    await sut.load({ vehicleId: 1 });
+    expect(loadAccountScopeRepositoryStub.loadScope).not.toHaveBeenCalled();
+  });
+
+  test("Should not add the owner filter for a non deliveryman actor", async () => {
+    const { sut, loadOilChangeLogRepositoryStub } = makeSut();
+    const loadSpy = jest.spyOn(loadOilChangeLogRepositoryStub, "loadAll");
+    await sut.load({ vehicleId: 1 }, { actorAccountId: 1 });
+    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 });
+  });
+
+  test("Should combine the query filters with the owner filter for a deliveryman", async () => {
+    const { sut, loadOilChangeLogRepositoryStub, loadAccountScopeRepositoryStub } = makeSut();
+    loadAccountScopeRepositoryStub.loadScope.mockResolvedValueOnce(
+      makeFakeScope({ deliverymanOnly: true, deliverymanId: 7 })
+    );
+    const loadSpy = jest.spyOn(loadOilChangeLogRepositoryStub, "loadAll");
+    await sut.load({ vehicleId: 1, deliverymanId: 9 }, { actorAccountId: 1 });
+    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1, deliverymanId: 9, vehicleDeliverymanId: 7 });
+  });
+
+  test("Should return an empty list without calling the repository when the deliveryman has no link", async () => {
+    const { sut, loadOilChangeLogRepositoryStub, loadAccountScopeRepositoryStub } = makeSut();
+    loadAccountScopeRepositoryStub.loadScope.mockResolvedValueOnce(
+      makeFakeScope({ deliverymanOnly: true, deliverymanId: null })
+    );
+    const loadSpy = jest.spyOn(loadOilChangeLogRepositoryStub, "loadAll");
+    expect(await sut.load({}, { actorAccountId: 1 })).toEqual([]);
+    expect(loadSpy).not.toHaveBeenCalled();
   });
 
   test("Should throw if LoadOilChangeLogRepository throws", async () => {

@@ -6,10 +6,13 @@ import { OilChangeLog } from "../../../../domain/models/oil-change/oil-change-lo
 import { OilChangeConfig } from "../../../../domain/models/oil-change/oil-change-config-model";
 import { AddOilChangeLogModel } from "../../../../domain/usecases/oil-change/add-oil-change-log";
 import { KM_OUT_OF_ORDER_MESSAGE } from "../../../helpers/km-sequence";
-import { InvalidKmError } from "../../../../domain/errors";
+import { InvalidKmError, NotFoundError } from "../../../../domain/errors";
+import { makeFakeScope } from "../../../../test/chat-fixtures";
 
 interface SutTypes {
   sut: DbAddOilChangeLog;
+  loadAccountScopeRepositoryStub: { loadScope: jest.Mock };
+  loadVehicleByIdRepositoryStub: { loadById: jest.Mock };
   loadOilChangeConfigRepositoryStub: LoadOilChangeConfigRepository;
   loadOilChangeLogRepositoryStub: LoadOilChangeLogRepository;
   addOilChangeLogRepositoryStub: AddOilChangeLogRepository;
@@ -76,13 +79,19 @@ const makeSut = (): SutTypes => {
   const loadOilChangeConfigRepositoryStub = makeLoadOilChangeConfigRepositoryStub();
   const loadOilChangeLogRepositoryStub = makeLoadOilChangeLogRepositoryStub();
   const addOilChangeLogRepositoryStub = makeAddOilChangeLogRepositoryStub();
+  const loadAccountScopeRepositoryStub = { loadScope: jest.fn().mockResolvedValue(makeFakeScope()) };
+  const loadVehicleByIdRepositoryStub = { loadById: jest.fn() };
   const sut = new DbAddOilChangeLog(
     loadOilChangeConfigRepositoryStub,
     loadOilChangeLogRepositoryStub,
-    addOilChangeLogRepositoryStub
+    addOilChangeLogRepositoryStub,
+    loadAccountScopeRepositoryStub,
+    loadVehicleByIdRepositoryStub
   );
   return {
     sut,
+    loadAccountScopeRepositoryStub,
+    loadVehicleByIdRepositoryStub,
     loadOilChangeConfigRepositoryStub,
     loadOilChangeLogRepositoryStub,
     addOilChangeLogRepositoryStub,
@@ -146,5 +155,54 @@ describe("DbAddOilChangeLog Usecase", () => {
     const { sut } = makeSut();
     const log = await sut.add(makeAddOilChangeLogModel());
     expect(log).toEqual(makeFakeOilChangeLog());
+  });
+
+  describe("deliveryman scope", () => {
+    const actor = { actorAccountId: 1 };
+    const makeDeliverymanSut = (vehicleDeliverymanId: number | null | undefined, linkedId: number | null = 7) => {
+      const made = makeSut();
+      made.loadAccountScopeRepositoryStub.loadScope.mockResolvedValue(
+        makeFakeScope({ deliverymanOnly: true, deliverymanId: linkedId })
+      );
+      made.loadVehicleByIdRepositoryStub.loadById.mockResolvedValue(
+        vehicleDeliverymanId === null ? null : { id: 1, plate: "ABC1D23", model: "m", deliverymanId: vehicleDeliverymanId }
+      );
+      return made;
+    };
+
+    test("Should force the linked deliverymanId over the one in the body", async () => {
+      const { sut, addOilChangeLogRepositoryStub } = makeDeliverymanSut(7);
+      const addSpy = jest.spyOn(addOilChangeLogRepositoryStub, "add");
+      await sut.add({ ...makeAddOilChangeLogModel(), deliverymanId: 99 }, actor);
+      expect(addSpy).toHaveBeenCalledWith(expect.objectContaining({ deliverymanId: 7 }));
+    });
+
+    test.each([
+      ["another deliveryman", 8, 7],
+      ["a missing vehicle", null, 7],
+      ["a deliveryman without link", 7, null],
+    ])("Should throw NotFoundError and touch nothing for %s", async (_label, vehicleDeliverymanId, linkedId) => {
+      const { sut, loadOilChangeLogRepositoryStub, addOilChangeLogRepositoryStub } = makeDeliverymanSut(vehicleDeliverymanId, linkedId);
+      const loadSpy = jest.spyOn(loadOilChangeLogRepositoryStub, "loadAll");
+      const addSpy = jest.spyOn(addOilChangeLogRepositoryStub, "add");
+      await expect(sut.add(makeAddOilChangeLogModel(), actor)).rejects.toBeInstanceOf(NotFoundError);
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  test("Should not query the scope or the vehicle without actor", async () => {
+    const { sut, loadAccountScopeRepositoryStub, loadVehicleByIdRepositoryStub } = makeSut();
+    await sut.add(makeAddOilChangeLogModel());
+    expect(loadAccountScopeRepositoryStub.loadScope).not.toHaveBeenCalled();
+    expect(loadVehicleByIdRepositoryStub.loadById).not.toHaveBeenCalled();
+  });
+
+  test("Should keep the body deliverymanId and skip the vehicle query for a non deliveryman actor", async () => {
+    const { sut, addOilChangeLogRepositoryStub, loadVehicleByIdRepositoryStub } = makeSut();
+    const addSpy = jest.spyOn(addOilChangeLogRepositoryStub, "add");
+    await sut.add({ ...makeAddOilChangeLogModel(), deliverymanId: 99 }, { actorAccountId: 1 });
+    expect(addSpy).toHaveBeenCalledWith(expect.objectContaining({ deliverymanId: 99 }));
+    expect(loadVehicleByIdRepositoryStub.loadById).not.toHaveBeenCalled();
   });
 });

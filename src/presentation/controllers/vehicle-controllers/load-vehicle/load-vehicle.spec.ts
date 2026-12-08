@@ -1,4 +1,5 @@
 import { LoadVehicleController } from "./load-vehicle";
+import { makeFakeActor } from "../../../../test/actor-fixtures";
 import { HttpRequest } from "../../../protocols/http";
 import { ok, serverError } from "../../../helpers/http/http-helper";
 import { Vehicle } from "../../../../domain/models/vehicle/vehicle-model";
@@ -43,6 +44,13 @@ describe("LoadVehicle Controller", () => {
       );
     const httpResponse = await sut.handle(makeFakeRequest());
     expect(httpResponse).toEqual(serverError(new Error()));
+  });
+
+  test("Should pass the actor account to LoadVehicle", async () => {
+    const { sut, loadVehicleStub } = makeSut();
+    const loadSpy = jest.spyOn(loadVehicleStub, "load");
+    await sut.handle({ actor: makeFakeActor({ id: 5 }) });
+    expect(loadSpy).toHaveBeenCalledWith({ actorAccountId: 5 });
   });
 
   test("Should return 200 with vehicles on success", async () => {

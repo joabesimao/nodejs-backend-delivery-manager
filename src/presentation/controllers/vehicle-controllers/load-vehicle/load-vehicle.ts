@@ -5,9 +5,9 @@ import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
 export class LoadVehicleController implements Controller {
   constructor(private readonly loadVehicle: LoadVehicle) {}
-  async handle(_httpRequest: HttpRequest): Promise<HttpResponse> {
+  async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
-      const vehicles = await this.loadVehicle.load();
+      const vehicles = await this.loadVehicle.load({ actorAccountId: Number(httpRequest.actor?.id) || undefined });
       return ok(vehicles);
     } catch (error) {
       return serverError(error);

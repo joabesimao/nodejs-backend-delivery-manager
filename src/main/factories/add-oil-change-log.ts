@@ -5,11 +5,22 @@ import { makeAddOilChangeLogValidation } from "./add-oil-change-log-validation";
 import { NotifyingAddOilChangeLog } from "../../data/usecases/oil-change-usecases/add-oil-change-log/notifying-add-oil-change-log";
 import { MANAGER_ROLES } from "../config/roles";
 import { makeNotifyAccounts } from "./notify-accounts";
-import { makeNotificationRepository, makeOilChangeRepository } from "./repositories";
+import {
+  makeAccountScopeRepository,
+  makeNotificationRepository,
+  makeOilChangeRepository,
+  makeVehicleRepository,
+} from "./repositories";
 
 export const makeAddOilChangeLogController = (): Controller => {
   const oilChangeRepository = makeOilChangeRepository();
-  const dbAddOilChangeLog = new DbAddOilChangeLog(oilChangeRepository, oilChangeRepository, oilChangeRepository);
+  const dbAddOilChangeLog = new DbAddOilChangeLog(
+    oilChangeRepository,
+    oilChangeRepository,
+    oilChangeRepository,
+    makeAccountScopeRepository(),
+    makeVehicleRepository()
+  );
   const addOilChangeLog = new NotifyingAddOilChangeLog(
     dbAddOilChangeLog,
     makeNotificationRepository(),

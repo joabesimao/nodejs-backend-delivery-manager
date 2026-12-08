@@ -5,10 +5,13 @@ import { RecalculateFuelRefillKmRepository } from "../../../protocols/db/fuel-re
 import { FuelRefill } from "../../../../domain/models/fuel-refill/fuel-refill-model";
 import { AddFuelRefillModel } from "../../../../domain/usecases/fuel-refill/add-fuel-refill";
 import { KM_OUT_OF_ORDER_MESSAGE } from "../../../helpers/km-sequence";
-import { InvalidKmError } from "../../../../domain/errors";
+import { InvalidKmError, NotFoundError } from "../../../../domain/errors";
+import { makeFakeScope } from "../../../../test/chat-fixtures";
 
 interface SutTypes {
   sut: DbAddFuelRefill;
+  loadAccountScopeRepositoryStub: { loadScope: jest.Mock };
+  loadVehicleByIdRepositoryStub: { loadById: jest.Mock };
   loadFuelRefillRepositoryStub: LoadFuelRefillRepository;
   addFuelRefillRepositoryStub: AddFuelRefillRepository;
   recalculateFuelRefillKmRepositoryStub: RecalculateFuelRefillKmRepository;
@@ -76,12 +79,20 @@ const makeSut = (): SutTypes => {
   const loadFuelRefillRepositoryStub = makeLoadFuelRefillRepositoryStub();
   const addFuelRefillRepositoryStub = makeAddFuelRefillRepositoryStub();
   const recalculateFuelRefillKmRepositoryStub = makeRecalculateFuelRefillKmRepositoryStub();
+  const loadAccountScopeRepositoryStub = { loadScope: jest.fn().mockResolvedValue(makeFakeScope()) };
+  const loadVehicleByIdRepositoryStub = { loadById: jest.fn() };
   const sut = new DbAddFuelRefill(
     loadFuelRefillRepositoryStub,
     addFuelRefillRepositoryStub,
-    recalculateFuelRefillKmRepositoryStub
+    recalculateFuelRefillKmRepositoryStub,
+    loadAccountScopeRepositoryStub,
+    loadVehicleByIdRepositoryStub
   );
-  return { sut, loadFuelRefillRepositoryStub, addFuelRefillRepositoryStub, recalculateFuelRefillKmRepositoryStub };
+  return {
+    sut,
+    loadAccountScopeRepositoryStub,
+    loadVehicleByIdRepositoryStub, loadFuelRefillRepositoryStub, addFuelRefillRepositoryStub, recalculateFuelRefillKmRepositoryStub,
+  };
 };
 
 const mockExisting = (stub: LoadFuelRefillRepository, refills: FuelRefill[]): void => {
@@ -172,5 +183,56 @@ describe("DbAddFuelRefill Usecase", () => {
     const { sut } = makeSut();
     const refill = await sut.add(makeAddFuelRefillModel());
     expect(refill).toEqual(makeFakeFuelRefill());
+  });
+
+  describe("deliveryman scope", () => {
+    const actor = { actorAccountId: 1 };
+    const makeDeliverymanSut = (vehicleDeliverymanId: number | null | undefined, linkedId: number | null = 7) => {
+      const made = makeSut();
+      made.loadAccountScopeRepositoryStub.loadScope.mockResolvedValue(
+        makeFakeScope({ deliverymanOnly: true, deliverymanId: linkedId })
+      );
+      made.loadVehicleByIdRepositoryStub.loadById.mockResolvedValue(
+        vehicleDeliverymanId === null ? null : { id: 1, plate: "ABC1D23", model: "m", deliverymanId: vehicleDeliverymanId }
+      );
+      return made;
+    };
+
+    test("Should force the linked deliverymanId over the one in the body", async () => {
+      const { sut, addFuelRefillRepositoryStub } = makeDeliverymanSut(7);
+      const addSpy = jest.spyOn(addFuelRefillRepositoryStub, "add");
+      await sut.add({ ...makeAddFuelRefillModel(), deliverymanId: 99 }, actor);
+      expect(addSpy).toHaveBeenCalledWith(expect.objectContaining({ deliverymanId: 7 }));
+    });
+
+    test.each([
+      ["another deliveryman", 8, 7],
+      ["a missing vehicle", null, 7],
+      ["a deliveryman without link", 7, null],
+    ])("Should throw NotFoundError and touch nothing for %s", async (_label, vehicleDeliverymanId, linkedId) => {
+      const { sut, loadFuelRefillRepositoryStub, addFuelRefillRepositoryStub, recalculateFuelRefillKmRepositoryStub } = makeDeliverymanSut(vehicleDeliverymanId, linkedId);
+      const loadSpy = jest.spyOn(loadFuelRefillRepositoryStub, "loadAll");
+      const addSpy = jest.spyOn(addFuelRefillRepositoryStub, "add");
+      const recalculateSpy = jest.spyOn(recalculateFuelRefillKmRepositoryStub, "recalculateKmChain");
+      await expect(sut.add(makeAddFuelRefillModel(), actor)).rejects.toBeInstanceOf(NotFoundError);
+      expect(loadSpy).not.toHaveBeenCalled();
+      expect(addSpy).not.toHaveBeenCalled();
+      expect(recalculateSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  test("Should not query the scope or the vehicle without actor", async () => {
+    const { sut, loadAccountScopeRepositoryStub, loadVehicleByIdRepositoryStub } = makeSut();
+    await sut.add(makeAddFuelRefillModel());
+    expect(loadAccountScopeRepositoryStub.loadScope).not.toHaveBeenCalled();
+    expect(loadVehicleByIdRepositoryStub.loadById).not.toHaveBeenCalled();
+  });
+
+  test("Should keep the body deliverymanId and skip the vehicle query for a non deliveryman actor", async () => {
+    const { sut, addFuelRefillRepositoryStub, loadVehicleByIdRepositoryStub } = makeSut();
+    const addSpy = jest.spyOn(addFuelRefillRepositoryStub, "add");
+    await sut.add({ ...makeAddFuelRefillModel(), deliverymanId: 99 }, { actorAccountId: 1 });
+    expect(addSpy).toHaveBeenCalledWith(expect.objectContaining({ deliverymanId: 99 }));
+    expect(loadVehicleByIdRepositoryStub.loadById).not.toHaveBeenCalled();
   });
 });

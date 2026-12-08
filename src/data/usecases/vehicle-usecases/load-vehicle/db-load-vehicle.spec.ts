@@ -1,10 +1,12 @@
 import { DbLoadVehicle } from "./db-load-vehicle";
 import { LoadVehicleRepository } from "../../../protocols/db/vehicle/load-vehicle";
+import { makeFakeScope } from "../../../../test/chat-fixtures";
 import { Vehicle } from "../../../../domain/models/vehicle/vehicle-model";
 
 interface SutTypes {
   sut: DbLoadVehicle;
   loadVehicleRepositoryStub: LoadVehicleRepository;
+  loadAccountScopeRepositoryStub: { loadScope: jest.Mock };
 }
 
 const makeVehicles = (): Vehicle[] => [
@@ -22,10 +24,12 @@ const makeLoadVehicleRepository = (): LoadVehicleRepository => {
 
 const makeSut = (): SutTypes => {
   const loadVehicleRepositoryStub = makeLoadVehicleRepository();
-  const sut = new DbLoadVehicle(loadVehicleRepositoryStub);
+  const loadAccountScopeRepositoryStub = { loadScope: jest.fn().mockResolvedValue(makeFakeScope()) };
+  const sut = new DbLoadVehicle(loadVehicleRepositoryStub, loadAccountScopeRepositoryStub);
   return {
     sut,
     loadVehicleRepositoryStub,
+    loadAccountScopeRepositoryStub,
   };
 };
 
@@ -34,7 +38,40 @@ describe("DbLoadVehicle Usecase", () => {
     const { sut, loadVehicleRepositoryStub } = makeSut();
     const loadSpy = jest.spyOn(loadVehicleRepositoryStub, "loadAll");
     await sut.load();
-    expect(loadSpy).toHaveBeenCalled();
+    expect(loadSpy).toHaveBeenCalledWith();
+  });
+
+  test("Should not query the scope without actor", async () => {
+    const { sut, loadAccountScopeRepositoryStub } = makeSut();
+    await sut.load();
+    expect(loadAccountScopeRepositoryStub.loadScope).not.toHaveBeenCalled();
+  });
+
+  test("Should not filter vehicles for a non deliveryman actor", async () => {
+    const { sut, loadVehicleRepositoryStub } = makeSut();
+    const loadSpy = jest.spyOn(loadVehicleRepositoryStub, "loadAll");
+    await sut.load({ actorAccountId: 1 });
+    expect(loadSpy).toHaveBeenCalledWith();
+  });
+
+  test("Should filter vehicles by the deliveryman linked to the actor", async () => {
+    const { sut, loadVehicleRepositoryStub, loadAccountScopeRepositoryStub } = makeSut();
+    loadAccountScopeRepositoryStub.loadScope.mockResolvedValueOnce(
+      makeFakeScope({ deliverymanOnly: true, deliverymanId: 7 })
+    );
+    const loadSpy = jest.spyOn(loadVehicleRepositoryStub, "loadAll");
+    await sut.load({ actorAccountId: 1 });
+    expect(loadSpy).toHaveBeenCalledWith({ deliverymanId: 7 });
+  });
+
+  test("Should return an empty list without calling the repository when the deliveryman has no link", async () => {
+    const { sut, loadVehicleRepositoryStub, loadAccountScopeRepositoryStub } = makeSut();
+    loadAccountScopeRepositoryStub.loadScope.mockResolvedValueOnce(
+      makeFakeScope({ deliverymanOnly: true, deliverymanId: null })
+    );
+    const loadSpy = jest.spyOn(loadVehicleRepositoryStub, "loadAll");
+    expect(await sut.load({ actorAccountId: 1 })).toEqual([]);
+    expect(loadSpy).not.toHaveBeenCalled();
   });
 
   test("Should throw if LoadVehicleRepository throws", async () => {

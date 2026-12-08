@@ -111,6 +111,16 @@ describe("OilChange MySql Repository", () => {
       });
     });
 
+    test("Should combine the vehicle owner filter with the other filters", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.loadAll({ vehicleId: 1, deliverymanId: 2, vehicleDeliverymanId: 7 });
+      expect(prisma.oilChangeLog.findMany).toHaveBeenCalledWith({
+        where: { vehicleId: 1, deliverymanId: 2, vehicle: { deliverymanId: 7 } },
+        include: { vehicle: true, deliveryman: true },
+        orderBy: [{ changeDate: "desc" }, { id: "desc" }],
+      });
+    });
+
     test("Should throw if prisma.oilChangeLog.findMany throws", async () => {
       const { sut, prisma } = makeSut();
       prisma.oilChangeLog.findMany.mockRejectedValueOnce(new Error());
