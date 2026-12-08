@@ -1,8 +1,9 @@
 import { LoadOrderDeliveryById } from "../../../../domain/usecases/order-delivery/load-order-delivery";
 import { LoadOrderDeliveryByIdController } from "./load-order-delivery-by-id";
 import { HttpRequest } from "../../../protocols/http";
-import { ok, serverError } from "../../../helpers/http/http-helper";
+import { noExists, ok, serverError } from "../../../helpers/http/http-helper";
 import { OrderDeliveryModel } from "../../../../domain/models/order-delivery/order-delivery";
+import { NotFoundError } from "../../../../domain/errors";
 import Mockdate from "mockdate";
 
 const makeFakeRequest = (): HttpRequest => ({
@@ -102,6 +103,15 @@ describe("LoadOrderDeliveryById Controller", () => {
     const fakeRequest = makeFakeRequest();
     const httpResponse = await sut.handle(fakeRequest);
     expect(httpResponse).toEqual(serverError(new Error()));
+  });
+
+  test("Should return 404 if the order is outside the actor scope", async () => {
+    const { sut, loadOrderDeliveryByIdStub } = makeSut();
+    jest
+      .spyOn(loadOrderDeliveryByIdStub, "loadOne")
+      .mockRejectedValueOnce(new NotFoundError());
+    const httpResponse = await sut.handle(makeFakeRequest());
+    expect(httpResponse).toEqual(noExists());
   });
 
   test("Should return 200 on success", async () => {

@@ -1,5 +1,6 @@
 import { LoadOrderDeliveryById } from "../../../../domain/usecases/order-delivery/load-order-delivery";
 import { ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
@@ -15,7 +16,7 @@ export class LoadOrderDeliveryByIdController implements Controller {
       );
       return ok(oneOrderDelivery);
     } catch (error) {
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

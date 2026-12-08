@@ -37,7 +37,7 @@ exports[`route table keeps every route with the same method, path, middlewares a
   "GET /api/oil-change-log :: auth(admin,gerente_estoque,entregador,user) > LoadOilChangeLogController",
   "GET /api/orderDelivery :: auth(*) > LoadOrderDeliveryController",
   "GET /api/orderDelivery/:id :: auth(*) > LoadOrderDeliveryByIdController",
-  "GET /api/orderDelivery/ranking/deliveryman :: auth(*) > LoadOrderDeliveryRankingController",
+  "GET /api/orderDelivery/ranking/deliveryman :: auth(admin,gerente_estoque,user) > LoadOrderDeliveryRankingController",
   "GET /api/product :: auth(admin,gerente_estoque,user) > LoadProductController",
   "GET /api/product/:id :: auth(admin,gerente_estoque,user) > LoadOneProductController",
   "GET /api/register :: auth(admin,gerente_estoque,user) > LoadRegistersController",

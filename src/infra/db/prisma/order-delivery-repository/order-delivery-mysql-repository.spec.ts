@@ -13,6 +13,7 @@ jest.mock("../../../../main/realtime/realtime-state", () => ({
 }));
 
 jest.mock("../helpers/store-scope", () => ({
+  orderScopeWhere: jest.requireActual("../helpers/store-scope").orderScopeWhere,
   getAccountScope: jest.fn(),
   resolveRootStoreId: jest.fn(),
 }));
@@ -45,7 +46,9 @@ const makeFakePrisma = () => ({
     findMany: jest.fn().mockResolvedValue([makeFakeOrder()]),
     create: jest.fn().mockResolvedValue(makeFakeOrder()),
     findUnique: jest.fn().mockResolvedValue(makeFakeOrder()),
+    findFirst: jest.fn().mockResolvedValue(makeFakeOrder()),
     update: jest.fn().mockResolvedValue(makeFakeOrder()),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     delete: jest.fn().mockResolvedValue({}),
   },
   register: {
@@ -69,6 +72,16 @@ const makeSut = (): {
   const sut = new OrderDeliveryMySqlRepository(prisma as any);
   return { sut, prisma };
 };
+
+const entregadorScope = (deliverymanId: number | null) => ({
+  accountId: 5,
+  role: "branch",
+  unitStoreId: 10,
+  rootStoreId: 10,
+  visibleUnitIds: [10],
+  deliverymanOnly: true,
+  deliverymanId,
+});
 
 describe("OrderDelivery MySql Repository", () => {
   beforeEach(() => {
@@ -121,6 +134,24 @@ describe("OrderDelivery MySql Repository", () => {
       await sut.getAllOrderOfDelivery(5);
       expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: undefined }),
+      );
+    });
+
+    test("Should filter by the linked deliveryman for an entregador scope", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      await sut.getAllOrderOfDelivery(5);
+      expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { deliverymanId: 8 } }),
+      );
+    });
+
+    test("Should match no order for an entregador without linked deliveryman", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(null));
+      await sut.getAllOrderOfDelivery(5);
+      expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { deliverymanId: -1 } }),
       );
     });
 
@@ -316,6 +347,46 @@ describe("OrderDelivery MySql Repository", () => {
       expect(order).toEqual(makeFakeOrder());
     });
 
+    test("Should find the order through the deliveryman scope for an entregador", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      const order = await sut.getOneOrderOfDelivery(1, 5);
+      expect(prisma.orderDelivery.findFirst).toHaveBeenCalledWith({
+        where: { id: 1, deliverymanId: 8 },
+        include: {
+          unitStore: true,
+          deliveryman: true,
+          Register: { include: { client: true, address: true } },
+        },
+      });
+      expect(prisma.orderDelivery.findUnique).not.toHaveBeenCalled();
+      expect(order).toEqual(makeFakeOrder());
+    });
+
+    test("Should throw NotFoundError for an entregador when the order is outside the scope or missing", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      prisma.orderDelivery.findFirst.mockResolvedValueOnce(null);
+      await expect(sut.getOneOrderOfDelivery(1, 5)).rejects.toThrow(NotFoundError);
+    });
+
+    test("Should throw NotFoundError for an entregador without linked deliveryman", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(null));
+      prisma.orderDelivery.findFirst.mockResolvedValueOnce(null);
+      await expect(sut.getOneOrderOfDelivery(1, 5)).rejects.toThrow(NotFoundError);
+      expect(prisma.orderDelivery.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 1, deliverymanId: -1 } }),
+      );
+    });
+
+    test("Should keep returning null for other roles when the order does not exist", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce({ visibleUnitIds: [10] });
+      prisma.orderDelivery.findUnique.mockResolvedValueOnce(null);
+      expect(await sut.getOneOrderOfDelivery(1, 3)).toBeNull();
+    });
+
     test("Should throw if prisma.orderDelivery.findUnique throws", async () => {
       const { sut, prisma } = makeSut();
       prisma.orderDelivery.findUnique.mockRejectedValueOnce(new Error());
@@ -505,6 +576,61 @@ describe("OrderDelivery MySql Repository", () => {
       mockedGetAccountScope.mockResolvedValueOnce({ visibleUnitIds: [10] });
       const order = await sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 3 }));
       expect(order).toEqual(makeFakeOrder());
+    });
+
+    test("Should throw NotFoundError when the conditional update matches no order for an entregador", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 5 })),
+      ).rejects.toThrow(NotFoundError);
+      expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, deliverymanId: 8 },
+        data: { amount: 200, quantity: "2" },
+      });
+      expect(prisma.orderDelivery.update).not.toHaveBeenCalled();
+      expect(mockedEmitDeliveryRealtime).not.toHaveBeenCalled();
+    });
+
+    test("Should throw NotFoundError for an entregador without linked deliveryman", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(null));
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(
+        sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 5 })),
+      ).rejects.toThrow(NotFoundError);
+      expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 1, deliverymanId: -1 } }),
+      );
+    });
+
+    test("Should update through updateMany, reload the order and emit realtime for an entregador", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      const order = await sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 5 }));
+      expect(prisma.orderDelivery.update).not.toHaveBeenCalled();
+      expect(prisma.orderDelivery.findUnique).toHaveBeenCalledWith({
+        where: { id: 1 },
+        include: {
+          unitStore: true,
+          deliveryman: true,
+          Register: { include: { client: true, address: true } },
+        },
+      });
+      expect(mockedEmitDeliveryRealtime).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: "updated" }),
+      );
+      expect(order).toEqual(makeFakeOrder());
+    });
+
+    test("Should throw NotFoundError when the order disappears after the conditional update", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      prisma.orderDelivery.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 5 })),
+      ).rejects.toThrow(NotFoundError);
     });
 
     test("Should include finishedAt when status is finished", async () => {
