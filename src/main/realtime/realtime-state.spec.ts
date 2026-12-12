@@ -28,7 +28,7 @@ describe("realtime-state", () => {
           eventType: "created",
           unitStoreId: 1,
           rootStoreId: null,
-          order: { id: 1 },
+          orderId: 1,
         }),
       ).not.toThrow();
     });
@@ -43,7 +43,7 @@ describe("realtime-state", () => {
         eventType: "updated",
         unitStoreId: 5,
         rootStoreId: 10,
-        order: { id: 42 },
+        orderId: 42,
       });
 
       expect(to).toHaveBeenCalledWith("network:10");
@@ -52,7 +52,7 @@ describe("realtime-state", () => {
         expect.objectContaining({
           eventType: "updated",
           unitStoreId: 5,
-          order: { id: 42 },
+          orderId: 42,
         }),
       );
     });
@@ -67,10 +67,32 @@ describe("realtime-state", () => {
         eventType: "deleted",
         unitStoreId: null,
         rootStoreId: null,
-        order: null,
+        orderId: 7,
       });
 
       expect(to).toHaveBeenCalledWith("network:global");
+    });
+
+    test("Should emit only the order id and never the order data", () => {
+      const { setRealtimeServer, emitDeliveryRealtime } = loadFreshModule();
+      const { server, emit } = makeFakeServer();
+
+      setRealtimeServer(server);
+
+      emitDeliveryRealtime({
+        eventType: "updated",
+        unitStoreId: 5,
+        rootStoreId: 10,
+        orderId: 42,
+      });
+
+      const [, payload] = emit.mock.calls[0] as [string, object];
+      expect(Object.keys(payload).sort()).toEqual([
+        "eventType",
+        "occurredAt",
+        "orderId",
+        "unitStoreId",
+      ]);
     });
 
     test("Should include an ISO occurredAt timestamp in the emitted payload", () => {
@@ -83,7 +105,7 @@ describe("realtime-state", () => {
         eventType: "created",
         unitStoreId: 1,
         rootStoreId: 1,
-        order: {},
+        orderId: 1,
       });
 
       const [, payload] = emit.mock.calls[0];

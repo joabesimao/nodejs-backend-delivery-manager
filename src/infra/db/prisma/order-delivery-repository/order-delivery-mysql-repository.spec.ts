@@ -254,7 +254,7 @@ describe("OrderDelivery MySql Repository", () => {
         eventType: "created",
         unitStoreId: 10,
         rootStoreId: 99,
-        order: makeFakeOrder({ unitStoreId: 10 }),
+        orderId: 1,
       });
     });
 
@@ -668,7 +668,7 @@ describe("OrderDelivery MySql Repository", () => {
         eventType: "updated",
         unitStoreId: 10,
         rootStoreId: 99,
-        order: makeFakeOrder({ unitStoreId: 10 }),
+        orderId: 1,
       });
     });
 
@@ -738,7 +738,7 @@ describe("OrderDelivery MySql Repository", () => {
         eventType: "deleted",
         unitStoreId: 10,
         rootStoreId: 99,
-        order: { id: 1 },
+        orderId: 1,
       });
     });
 
