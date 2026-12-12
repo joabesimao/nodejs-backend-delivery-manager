@@ -135,7 +135,7 @@ export class OrderDeliveryMySqlRepository
       eventType: "created",
       unitStoreId: order.unitStoreId ?? null,
       rootStoreId,
-      order,
+      orderId: order.id,
     });
 
     return order as unknown as OrderDeliveryModel;
@@ -365,7 +365,7 @@ export class OrderDeliveryMySqlRepository
       eventType: "updated",
       unitStoreId: updateOrder.unitStoreId ?? null,
       rootStoreId,
-      order: updateOrder,
+      orderId: updateOrder.id,
     });
 
     return updateOrder as unknown as OrderDeliveryModel;
@@ -413,9 +413,7 @@ export class OrderDeliveryMySqlRepository
       eventType: "deleted",
       unitStoreId: existingOrder?.unitStoreId ?? null,
       rootStoreId,
-      order: {
-        id: Number(id),
-      },
+      orderId: Number(id),
     });
 
     return "Deletado com Sucesso";

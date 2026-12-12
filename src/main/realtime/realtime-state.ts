@@ -4,7 +4,7 @@ interface DeliveryRealtimePayload {
   eventType: "created" | "updated" | "deleted";
   unitStoreId: number | null;
   rootStoreId: number | null;
-  order: unknown;
+  orderId: number;
 }
 
 let io: SocketIOServer | null = null;
@@ -26,7 +26,7 @@ export const emitDeliveryRealtime = (
   io.to(networkRoomFor(payload.rootStoreId)).emit("delivery:changed", {
     eventType: payload.eventType,
     unitStoreId: payload.unitStoreId,
-    order: payload.order,
+    orderId: payload.orderId,
     occurredAt: new Date().toISOString(),
   });
 };
