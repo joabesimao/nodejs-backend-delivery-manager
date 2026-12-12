@@ -11,12 +11,13 @@ import { rethrowUniqueError } from "../helpers/prisma-errors";
 import { ExistsDeliverymanByCpfRepository } from "../../../../data/protocols/db/deliveryman/exists-deliveryman-by-cpf";
 import { FindDeliverymanByAccountIdRepository } from "../../../../data/protocols/db/deliveryman/find-deliveryman-by-account-id";
 import { ExistsDeliverymanByQualificationRepository } from "../../../../data/protocols/db/deliveryman/exists-deliveryman-by-qualification";
+import { UnlinkDeliverymanAccountRepository } from "../../../../data/protocols/db/deliveryman/unlink-deliveryman-account";
 
 const normalizeCpf = (cpf?: string | null): string | null =>
   (cpf && onlyDigits(cpf)) || null;
 
 export class DeliverymanMysqlRepository
-  implements LoadDeliverymanRepository, AddDeliverymanRepository, UpdateDeliverymanRepository, DeleteDeliverymanRepository, ExistsDeliverymanByCpfRepository, ExistsDeliverymanByQualificationRepository, FindDeliverymanByAccountIdRepository {
+  implements LoadDeliverymanRepository, AddDeliverymanRepository, UpdateDeliverymanRepository, DeleteDeliverymanRepository, ExistsDeliverymanByCpfRepository, ExistsDeliverymanByQualificationRepository, FindDeliverymanByAccountIdRepository, UnlinkDeliverymanAccountRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async existsByCpf(cpf: string): Promise<boolean> {
@@ -37,6 +38,13 @@ export class DeliverymanMysqlRepository
     return await this.prisma.deliveryman.findUnique({
       where: { accountId },
       select: { id: true },
+    });
+  }
+
+  async unlinkAccount(accountId: number): Promise<void> {
+    await this.prisma.deliveryman.updateMany({
+      where: { accountId },
+      data: { accountId: null },
     });
   }
 

@@ -12,6 +12,7 @@ import { CountActiveAdminsRepository } from "../../../protocols/db/account/count
 import { LoadAccountByIdRepository } from "../../../protocols/db/account/load-account-by-id-repository";
 import { UpdateRefreshTokenRepository } from "../../../protocols/db/access-token-repository/update-refresh-token-repository";
 import { UpdateAccountRepository } from "../../../protocols/db/account/update-account-repository";
+import { UnlinkDeliverymanAccountRepository } from "../../../protocols/db/deliveryman/unlink-deliveryman-account";
 
 export class DbUpdateAccount implements UpdateAccount {
   constructor(
@@ -21,6 +22,7 @@ export class DbUpdateAccount implements UpdateAccount {
     private readonly updateAccountRepository: UpdateAccountRepository,
     private readonly hasher: Hasher,
     private readonly updateRefreshTokenRepository: UpdateRefreshTokenRepository,
+    private readonly unlinkDeliverymanAccountRepository: UnlinkDeliverymanAccountRepository,
   ) {}
 
   async update(
@@ -69,6 +71,15 @@ export class DbUpdateAccount implements UpdateAccount {
 
     if (password || data.active === false) {
       await this.updateRefreshTokenRepository.updateRefreshToken(id, null, null);
+    }
+
+    const leavingDeliverymanRole =
+      target.role === "entregador" &&
+      data.role !== undefined &&
+      data.role !== "entregador";
+
+    if (leavingDeliverymanRole) {
+      await this.unlinkDeliverymanAccountRepository.unlinkAccount(id);
     }
 
     return updated;

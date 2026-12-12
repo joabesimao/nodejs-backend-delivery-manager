@@ -8,11 +8,14 @@ import { CountActiveAdminsRepository } from "../../../protocols/db/account/count
 import { UpdateAccountRepository } from "../../../protocols/db/account/update-account-repository";
 import { UpdateRefreshTokenRepository } from "../../../protocols/db/access-token-repository/update-refresh-token-repository";
 import { Hasher } from "../../../protocols/criptography/hasher";
+import { UnlinkDeliverymanAccountRepository } from "../../../protocols/db/deliveryman/unlink-deliveryman-account";
 
 interface SutTypes {
   sut: DbUpdateAccount;
   updateAccountRepositoryStub: UpdateAccountRepository;
   updateRefreshTokenRepositoryStub: UpdateRefreshTokenRepository;
+  loadAccountByIdRepositoryStub: LoadAccountByIdRepository;
+  unlinkDeliverymanAccountRepositoryStub: UnlinkDeliverymanAccountRepository;
 }
 
 const fakeAccount = (): PublicAccountModel => ({
@@ -51,23 +54,35 @@ const makeSut = (): SutTypes => {
   class UpdateRefreshTokenRepositoryStub implements UpdateRefreshTokenRepository {
     async updateRefreshToken(): Promise<void> {}
   }
+  class UnlinkDeliverymanAccountRepositoryStub implements UnlinkDeliverymanAccountRepository {
+    async unlinkAccount(): Promise<void> {}
+  }
   class HasherStub implements Hasher {
     async hash(): Promise<string> {
       return "hashed_password";
     }
   }
 
+  const loadAccountByIdRepositoryStub = new LoadAccountByIdRepositoryStub();
+  const unlinkDeliverymanAccountRepositoryStub = new UnlinkDeliverymanAccountRepositoryStub();
   const updateAccountRepositoryStub = new UpdateAccountRepositoryStub();
   const updateRefreshTokenRepositoryStub = new UpdateRefreshTokenRepositoryStub();
   const sut = new DbUpdateAccount(
-    new LoadAccountByIdRepositoryStub(),
+    loadAccountByIdRepositoryStub,
     new FindAccountByEmailRepositoryStub(),
     new CountActiveAdminsRepositoryStub(),
     updateAccountRepositoryStub,
     new HasherStub(),
     updateRefreshTokenRepositoryStub,
+    unlinkDeliverymanAccountRepositoryStub,
   );
-  return { sut, updateAccountRepositoryStub, updateRefreshTokenRepositoryStub };
+  return {
+    sut,
+    updateAccountRepositoryStub,
+    updateRefreshTokenRepositoryStub,
+    loadAccountByIdRepositoryStub,
+    unlinkDeliverymanAccountRepositoryStub,
+  };
 };
 
 describe("DbUpdateAccount Usecase", () => {
@@ -107,5 +122,61 @@ describe("DbUpdateAccount Usecase", () => {
     const revokeSpy = jest.spyOn(updateRefreshTokenRepositoryStub, "updateRefreshToken");
     await expect(sut.update(2, { password: "new_password" }, 1)).rejects.toThrow();
     expect(revokeSpy).not.toHaveBeenCalled();
+  });
+
+  describe("deliveryman account link", () => {
+    const mockDeliverymanTarget = (stub: LoadAccountByIdRepository) =>
+      jest
+        .spyOn(stub, "loadById")
+        .mockResolvedValueOnce({ ...fakeAccount(), role: "entregador" });
+
+    test("Should unlink the deliveryman when the account leaves the entregador role", async () => {
+      const { sut, loadAccountByIdRepositoryStub, unlinkDeliverymanAccountRepositoryStub } = makeSut();
+      mockDeliverymanTarget(loadAccountByIdRepositoryStub);
+      const unlinkSpy = jest.spyOn(unlinkDeliverymanAccountRepositoryStub, "unlinkAccount");
+      await sut.update(2, { role: "user" }, 1);
+      expect(unlinkSpy).toHaveBeenCalledWith(2);
+    });
+
+    test("Should keep the link when the role does not change", async () => {
+      const { sut, loadAccountByIdRepositoryStub, unlinkDeliverymanAccountRepositoryStub } = makeSut();
+      mockDeliverymanTarget(loadAccountByIdRepositoryStub);
+      const unlinkSpy = jest.spyOn(unlinkDeliverymanAccountRepositoryStub, "unlinkAccount");
+      await sut.update(2, { name: "new_name" }, 1);
+      await sut.update(2, { role: "entregador" }, 1);
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    test("Should not unlink when the account was not an entregador", async () => {
+      const { sut, unlinkDeliverymanAccountRepositoryStub } = makeSut();
+      const unlinkSpy = jest.spyOn(unlinkDeliverymanAccountRepositoryStub, "unlinkAccount");
+      await sut.update(2, { role: "admin" }, 1);
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    test("Should not unlink if the account update throws", async () => {
+      const {
+        sut,
+        updateAccountRepositoryStub,
+        loadAccountByIdRepositoryStub,
+        unlinkDeliverymanAccountRepositoryStub,
+      } = makeSut();
+      mockDeliverymanTarget(loadAccountByIdRepositoryStub);
+      jest
+        .spyOn(updateAccountRepositoryStub, "updateById")
+        .mockRejectedValueOnce(new Error());
+      const unlinkSpy = jest.spyOn(unlinkDeliverymanAccountRepositoryStub, "unlinkAccount");
+      await expect(sut.update(2, { role: "user" }, 1)).rejects.toThrow();
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    test("Should throw if unlinkAccount throws", async () => {
+      const { sut, loadAccountByIdRepositoryStub, unlinkDeliverymanAccountRepositoryStub } = makeSut();
+      mockDeliverymanTarget(loadAccountByIdRepositoryStub);
+      jest
+        .spyOn(unlinkDeliverymanAccountRepositoryStub, "unlinkAccount")
+        .mockRejectedValueOnce(new Error());
+      await expect(sut.update(2, { role: "user" }, 1)).rejects.toThrow();
+    });
   });
 });

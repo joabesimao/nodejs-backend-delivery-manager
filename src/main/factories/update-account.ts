@@ -3,7 +3,7 @@ import { BcryptAdapter } from "../../infra/cryptography/bcrypt-adapter/bcrypt-ad
 import { UpdateAccountController } from "../../presentation/controllers/account-controllers/update-account/update-account";
 import { Controller } from "../../presentation/protocols/controller";
 import { makeUpdateAccountValidation } from "./update-account-validation";
-import { makeAccountRepository } from "./repositories";
+import { makeAccountRepository, makeDeliverymanRepository } from "./repositories";
 
 export const makeUpdateAccountController = (): Controller => {
   const salt = 12;
@@ -16,6 +16,7 @@ export const makeUpdateAccountController = (): Controller => {
     accountRepository,
     hasher,
     accountRepository,
+    makeDeliverymanRepository(),
   );
 
   return new UpdateAccountController(
