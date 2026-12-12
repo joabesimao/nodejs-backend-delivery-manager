@@ -17,6 +17,7 @@ const makeFakePrisma = () => ({
     findUnique: jest.fn().mockResolvedValue(makeFakeDeliveryman()),
     create: jest.fn().mockResolvedValue(makeFakeDeliveryman()),
     update: jest.fn().mockResolvedValue(makeFakeDeliveryman()),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     delete: jest.fn().mockResolvedValue({}),
   },
 });
@@ -239,6 +240,29 @@ describe("Deliveryman MySql Repository", () => {
       const { sut, prisma } = makeSut();
       prisma.deliveryman.findUnique.mockRejectedValueOnce(new Error());
       await expect(sut.findByAccountId(5)).rejects.toThrow();
+    });
+  });
+
+  describe("unlinkAccount()", () => {
+    test("Should clear the accountId of the deliveryman linked to the account", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.unlinkAccount(5);
+      expect(prisma.deliveryman.updateMany).toHaveBeenCalledWith({
+        where: { accountId: 5 },
+        data: { accountId: null },
+      });
+    });
+
+    test("Should resolve when no deliveryman is linked to the account", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(sut.unlinkAccount(5)).resolves.toBeUndefined();
+    });
+
+    test("Should throw if prisma.deliveryman.updateMany throws", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.deliveryman.updateMany.mockRejectedValueOnce(new Error());
+      await expect(sut.unlinkAccount(5)).rejects.toThrow();
     });
   });
 
