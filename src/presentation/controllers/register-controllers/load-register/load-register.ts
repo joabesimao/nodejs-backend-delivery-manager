@@ -1,5 +1,5 @@
 import { LoadRegisters } from "../../../../domain/usecases/register/load-register";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { ok, serverError } from "../../../helpers/http/http-helper";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
@@ -9,7 +9,7 @@ export class LoadRegistersController implements Controller {
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
       const registers = await this.loadRegister.load();
-      return registers.length ? ok(registers) : noContent();
+      return ok(registers);
     } catch (error) {
       return serverError(error);
     }

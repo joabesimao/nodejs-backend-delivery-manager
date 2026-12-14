@@ -1,5 +1,5 @@
 import { LoadClientController } from "./load-client";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { ok, serverError } from "../../../helpers/http/http-helper";
 import { ClientModel } from "../../../../domain/models/client/client-model";
 import { LoadClients } from "../../../../domain/usecases/client/load-client";
 
@@ -57,13 +57,13 @@ describe("Load CLient Controller", () => {
     expect(httpResponse).toEqual(ok(makeFakeClientList()));
   });
 
-  test("Should return 204 if LoadRegister returns empty", async () => {
+  test("Should return 200 with an empty list if LoadClient returns empty", async () => {
     const { sut, loadClientStub } = makeSut();
     jest
       .spyOn(loadClientStub, "load")
       .mockReturnValueOnce(new Promise((resolve) => resolve([])));
     const httpResponse = await sut.handle({});
-    expect(httpResponse).toEqual(noContent());
+    expect(httpResponse).toEqual(ok([]));
   });
 
   test("Should return 500 if LoadRegister throws", async () => {

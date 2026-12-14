@@ -1,7 +1,7 @@
 import { LoadOneRegistersController } from "./load-one-register";
 import { LoadOneRegisters } from "../../../../domain/usecases/register/load-one-register";
 import { LoadRegisterModel } from "../../../../domain/models/register/register-load-model";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { noExists, ok, serverError } from "../../../helpers/http/http-helper";
 import { HttpRequest } from "../../../protocols/http";
 
 const makeFakeRegisters = (): LoadRegisterModel => ({
@@ -78,13 +78,13 @@ describe("Load one Register Controller", () => {
     expect(httpResponse).toEqual(ok(makeFakeRegisters()));
   });
 
-  test("Should return 204 if LoadOneRegister returns empty", async () => {
+  test("Should return 404 if LoadOneRegister returns empty", async () => {
     const { sut, loadOneRegisterStub } = makeSut();
     jest
       .spyOn(loadOneRegisterStub, "loadById")
       .mockReturnValueOnce(new Promise((resolve) => resolve(null as any)));
     const httpResponse = await sut.handle(fakehttpRequest());
-    expect(httpResponse).toEqual(noContent());
+    expect(httpResponse).toEqual(noExists());
   });
 
   test("Should return 500 if LoadOneRegister throws", async () => {

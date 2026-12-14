@@ -1,5 +1,5 @@
 import { LoadOneRegisters } from "../../../../domain/usecases/register/load-one-register";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { noExists, ok, serverError } from "../../../helpers/http/http-helper";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
@@ -10,7 +10,7 @@ export class LoadOneRegistersController implements Controller {
       const result = await this.loadOneRegisters.loadById(
         httpRequest.params.id
       );
-      return result ? ok(result) : noContent();
+      return result ? ok(result) : noExists();
     } catch (error) {
       return serverError(error);
     }
