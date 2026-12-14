@@ -38,9 +38,13 @@ export class AddressMysqlRepository
   }
 
   async update(id: number, infoToUpdate: UpdateAddressModel): Promise<Address> {
+    const { numberHouse, ...data } = pickDefined(infoToUpdate, ADDRESS_FIELDS);
     return await this.prisma.address.update({
       where: { id: Number(id) },
-      data: pickDefined(infoToUpdate, ADDRESS_FIELDS),
+      data: {
+        ...data,
+        ...(numberHouse !== undefined && { numberHouse: Number(numberHouse) }),
+      },
     });
   }
 

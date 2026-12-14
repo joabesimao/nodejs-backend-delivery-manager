@@ -1,5 +1,7 @@
+import { Validation } from "../../../protocols/validation";
+import { InvalidParamError } from "../../../errors";
 import { UpdateAddressController } from "./update-address";
-import { ok, serverError } from "../../../helpers/http/http-helper";
+import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
 import { Address } from "../../../../domain/models/register/address-model";
 import {
   UpdateAddress,
@@ -18,6 +20,7 @@ const makeFakeAddress = (): Address => ({
 interface SutTypes {
   sut: UpdateAddressController;
   updateAddressStub: UpdateAddress;
+  validationStub: Validation;
 }
 
 const fakehttpRequest = (): HttpRequest => ({
@@ -39,12 +42,23 @@ const makeUpdateAddress = (): UpdateAddress => {
   return new UpdateAddressStub();
 };
 
+const makeValidation = (): Validation => {
+  class ValidationStub implements Validation {
+    validate(input: any): Error {
+      return null as any;
+    }
+  }
+  return new ValidationStub();
+};
+
 const makeSut = (): SutTypes => {
   const updateAddressStub = makeUpdateAddress();
-  const sut = new UpdateAddressController(updateAddressStub);
+  const validationStub = makeValidation();
+  const sut = new UpdateAddressController(updateAddressStub, validationStub);
   return {
     sut,
     updateAddressStub,
+    validationStub,
   };
 };
 
@@ -79,5 +93,23 @@ describe("Update Address Controller", () => {
 
     const httpResponse = await sut.handle(fakehttpRequest());
     expect(httpResponse).toEqual(serverError(new Error()));
+  });
+  test("Should call Validation with the request body", async () => {
+    const { sut, validationStub } = makeSut();
+    const validateSpy = jest.spyOn(validationStub, "validate");
+    const httpRequest = fakehttpRequest();
+    await sut.handle(httpRequest);
+    expect(validateSpy).toHaveBeenCalledWith(httpRequest.body);
+  });
+
+  test("Should return 400 and not call UpdateAddress if Validation fails", async () => {
+    const { sut, validationStub, updateAddressStub } = makeSut();
+    jest
+      .spyOn(validationStub, "validate")
+      .mockReturnValueOnce(new InvalidParamError("any_field"));
+    const useCaseSpy = jest.spyOn(updateAddressStub, "update");
+    const httpResponse = await sut.handle(fakehttpRequest());
+    expect(httpResponse).toEqual(badRequest(new InvalidParamError("any_field")));
+    expect(useCaseSpy).not.toHaveBeenCalled();
   });
 });
