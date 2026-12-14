@@ -98,6 +98,15 @@ describe("Address MySql Repository", () => {
       });
     });
 
+    test("Should convert numberHouse sent as a string to a number", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.update(1, { ...fakeUpdateAddress, numberHouse: "456" as any });
+      expect(prisma.address.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { ...fakeUpdateAddress },
+      });
+    });
+
     test("Should return an updated address on success", async () => {
       const { sut } = makeSut();
       const address = await sut.update(1, fakeUpdateAddress);

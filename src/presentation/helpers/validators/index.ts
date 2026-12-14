@@ -4,6 +4,8 @@ export * from "./civil-date-validation";
 export * from "./compare-fields-validation";
 export * from "./cpf-duplicate-validation";
 export * from "./email-validation";
+export * from "./nested-object-validation";
+export * from "./not-null-field-validation";
 export * from "./optional-email-validation";
 export * from "./optional-field-type-validation";
 export * from "./password-validation";
