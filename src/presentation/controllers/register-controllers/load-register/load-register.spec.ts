@@ -1,7 +1,7 @@
 import { LoadRegistersController } from "./load-register";
 import { LoadRegisters } from "../../../../domain/usecases/register/load-register";
 import { LoadRegisterModel } from "../../../../domain/models/register/register-load-model";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { ok, serverError } from "../../../helpers/http/http-helper";
 
 const makeFakeRegisters = (): LoadRegisterModel[] => {
   return [
@@ -76,13 +76,13 @@ describe("Load Register Controller", () => {
     expect(httpResponse).toEqual(ok(makeFakeRegisters()));
   });
 
-  test("Should return 204 if LoadRegister returns empty", async () => {
+  test("Should return 200 with an empty list if LoadRegister returns empty", async () => {
     const { sut, loadRegisterStub } = makeSut();
     jest
       .spyOn(loadRegisterStub, "load")
       .mockReturnValueOnce(new Promise((resolve) => resolve([])));
     const httpResponse = await sut.handle({});
-    expect(httpResponse).toEqual(noContent());
+    expect(httpResponse).toEqual(ok([]));
   });
 
   test("Should return 500 if LoadRegister throws", async () => {

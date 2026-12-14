@@ -1,5 +1,5 @@
 import { LoadAddressController } from "./load-address";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { ok, serverError } from "../../../helpers/http/http-helper";
 import { LoadAddress } from "../../../../domain/usecases/address/load-address";
 import { Address } from "../../../../domain/models/register/address-model";
 
@@ -59,13 +59,13 @@ describe("Load Address Controller", () => {
     expect(httpResponse).toEqual(ok(makeFakeAddressList()));
   });
 
-  test("Should return 204 if LoadAddress returns empty", async () => {
+  test("Should return 200 with an empty list if LoadAddress returns empty", async () => {
     const { sut, loadAddressStub } = makeSut();
     jest
       .spyOn(loadAddressStub, "load")
       .mockReturnValueOnce(new Promise((resolve) => resolve([])));
     const httpResponse = await sut.handle({});
-    expect(httpResponse).toEqual(noContent());
+    expect(httpResponse).toEqual(ok([]));
   });
 
   test("Should return 500 if LoadAddress throws", async () => {
