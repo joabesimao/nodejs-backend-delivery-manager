@@ -10,6 +10,7 @@ import {
   makeAccessToken,
   makeFakeAccount,
   mockAuthenticatedAccount,
+  mockUnitStoreTree,
 } from "../../test/route-harness";
 import { prisma as prismaClient } from "../../infra/db/prisma/client";
 import app from "../config/app";
@@ -403,5 +404,37 @@ describe("GET /api/dashboard/reports", () => {
     expect(response.body).toEqual({
       error: "Falha ao carregar dados de relatórios do dashboard",
     });
+  });
+});
+
+describe("Escopo por unidade no dashboard", () => {
+  test("conta de filial só vê os pedidos da própria unidade", async () => {
+    mockAuthenticatedAccount(prisma, makeFakeAccount({ role: "user", unitStoreId: 2 }));
+    mockUnitStoreTree(prisma, { 1: null, 2: 1 });
+    prisma.orderDelivery.findMany.mockResolvedValue([]);
+
+    const response = await request(app)
+      .get("/api/dashboard/reports")
+      .set("x-access-token", token);
+
+    expect(response.status).toBe(200);
+    expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { unitStoreId: { in: [2] } } }),
+    );
+  });
+
+  test("admin da matriz vê a matriz e as filiais", async () => {
+    mockAuthenticatedAccount(prisma, makeFakeAccount({ role: "admin", unitStoreId: 1 }));
+    mockUnitStoreTree(prisma, { 1: null, 2: 1 });
+    prisma.orderDelivery.findMany.mockResolvedValue([]);
+
+    const response = await request(app)
+      .get("/api/dashboard/reports")
+      .set("x-access-token", token);
+
+    expect(response.status).toBe(200);
+    expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { unitStoreId: { in: [1, 2] } } }),
+    );
   });
 });

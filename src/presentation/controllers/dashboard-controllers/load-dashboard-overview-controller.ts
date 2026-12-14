@@ -9,7 +9,7 @@ export class LoadDashboardOverviewController implements Controller {
 
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
-      return ok(await this.loadDashboardOverview.load(readPeriodFilter(httpRequest)));
+      return ok(await this.loadDashboardOverview.load(readPeriodFilter(httpRequest), httpRequest.actor?.id));
     } catch (error) {
       console.error("[dashboard/overview] Erro ao carregar dados:", error);
       return serverErrorMessage("Falha ao carregar dados do dashboard");

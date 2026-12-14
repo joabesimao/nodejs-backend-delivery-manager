@@ -9,7 +9,7 @@ export class LoadDashboardPerformanceController implements Controller {
 
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
-      return ok(await this.loadDashboardPerformance.load(readPeriodFilter(httpRequest)));
+      return ok(await this.loadDashboardPerformance.load(readPeriodFilter(httpRequest), httpRequest.actor?.id));
     } catch (error) {
       console.error("[dashboard/performance] Erro ao carregar dados:", error);
       return serverErrorMessage("Falha ao carregar desempenho do dashboard");

@@ -9,9 +9,9 @@ import { formatDeliverymanName, toValidRange } from "./dashboard-helpers";
 export class DbLoadDashboardOverview implements LoadDashboardOverview {
   constructor(private readonly loadDashboardOverviewRepository: LoadDashboardOverviewRepository) {}
 
-  async load(filter: DashboardPeriodFilter): Promise<DashboardOverview> {
+  async load(filter: DashboardPeriodFilter, actorAccountId?: number): Promise<DashboardOverview> {
     const range = toValidRange(filter);
-    const overview = await this.loadDashboardOverviewRepository.loadOverview(range);
+    const overview = await this.loadDashboardOverviewRepository.loadOverview(range, actorAccountId);
 
     let previousRevenue: number | null = null;
     if (range) {
@@ -19,7 +19,7 @@ export class DbLoadDashboardOverview implements LoadDashboardOverview {
       previousRevenue = await this.loadDashboardOverviewRepository.loadFinishedRevenue({
         startDate: new Date(range.startDate.getTime() - rangeMs),
         endDate: range.startDate,
-      });
+      }, actorAccountId);
     }
 
     return {

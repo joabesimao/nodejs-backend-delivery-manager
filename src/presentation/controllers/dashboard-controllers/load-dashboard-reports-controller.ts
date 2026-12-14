@@ -9,7 +9,7 @@ export class LoadDashboardReportsController implements Controller {
 
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
-      return ok(await this.loadDashboardReports.load(readPeriodFilter(httpRequest)));
+      return ok(await this.loadDashboardReports.load(readPeriodFilter(httpRequest), httpRequest.actor?.id));
     } catch {
       return serverErrorMessage("Falha ao carregar dados de relatórios do dashboard");
     }

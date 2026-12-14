@@ -19,14 +19,14 @@ export class DbLoadDashboardPerformance implements LoadDashboardPerformance {
     private readonly loadDashboardOrderTimelineRepository: LoadDashboardOrderTimelineRepository,
   ) {}
 
-  async load(filter: DashboardPeriodFilter): Promise<DashboardPerformance> {
+  async load(filter: DashboardPeriodFilter, actorAccountId?: number): Promise<DashboardPerformance> {
     const { startDate, endDate } =
       toValidRange(filter) ?? defaultBusinessRange(DEFAULT_PERIOD_DAYS);
 
     const orders = await this.loadDashboardOrderTimelineRepository.loadOrderTimeline({
       startDate,
       endDate,
-    });
+    }, actorAccountId);
 
     const totalsByDay = new Map<string, DashboardDayTotal>();
     orders.forEach((order) => {

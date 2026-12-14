@@ -3,6 +3,11 @@ import { DashboardMysqlRepository } from "./dashboard-repository";
 const range = { startDate: new Date("2026-11-01"), endDate: new Date("2026-11-07") };
 
 const makeFakePrisma = () => ({
+  account: { findUnique: jest.fn().mockResolvedValue(null) },
+  unitStore: {
+    findUnique: jest.fn().mockResolvedValue({ id: 1, parentStoreId: null }),
+    findMany: jest.fn().mockResolvedValue([]),
+  },
   client: { count: jest.fn().mockResolvedValue(3) },
   deliveryman: { count: jest.fn().mockResolvedValue(2) },
   city: { count: jest.fn().mockResolvedValue(1) },
@@ -93,5 +98,79 @@ describe("Dashboard MySql Repository", () => {
       { status: "finished", amount: 50, neighborhood: "Centro", city: "Natal" },
       { status: "actived", amount: 30, neighborhood: null, city: null },
     ]);
+  });
+
+  describe("unit scope", () => {
+    const arrangeAccount = (
+      prisma: ReturnType<typeof makeFakePrisma>,
+      account: { role: string; unitStoreId: number | null },
+    ) => {
+      prisma.account.findUnique.mockResolvedValue({ id: 7, ...account });
+    };
+
+    test("Should filter every order query by the branch unit", async () => {
+      const { sut, prisma } = makeSut();
+      arrangeAccount(prisma, { role: "user", unitStoreId: 2 });
+      prisma.unitStore.findUnique.mockResolvedValue({ id: 2, parentStoreId: null });
+      const scoped = { unitStoreId: { in: [2] } };
+
+      await sut.loadOverview(range, 7);
+      await sut.loadFinishedRevenue(range, 7);
+      await sut.loadOrderTimeline(range, 7);
+      await sut.loadOrderLocations(undefined, 7);
+
+      expect(prisma.account.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 7 } }),
+      );
+      expect(prisma.orderDelivery.count).toHaveBeenCalledWith({
+        where: expect.objectContaining(scoped),
+      });
+      prisma.orderDelivery.aggregate.mock.calls.forEach(([args]) => {
+        expect(args.where).toEqual(expect.objectContaining(scoped));
+      });
+      prisma.orderDelivery.findMany.mock.calls.forEach(([args]) => {
+        expect(args.where).toEqual(expect.objectContaining(scoped));
+      });
+      expect(prisma.orderDelivery.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: scoped }),
+      );
+    });
+
+    test("Should include the child units for an admin of the main unit", async () => {
+      const { sut, prisma } = makeSut();
+      arrangeAccount(prisma, { role: "admin", unitStoreId: 1 });
+      prisma.unitStore.findMany
+        .mockResolvedValueOnce([{ id: 2 }])
+        .mockResolvedValueOnce([]);
+
+      await sut.loadOrderLocations(undefined, 7);
+
+      expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { unitStoreId: { in: [1, 2] } } }),
+      );
+    });
+
+    test("Should not filter by unit for an account without unit", async () => {
+      const { sut, prisma } = makeSut();
+      arrangeAccount(prisma, { role: "user", unitStoreId: null });
+
+      await sut.loadOrderLocations(undefined, 7);
+      await sut.loadOrderTimeline(range, 7);
+
+      expect(prisma.orderDelivery.findMany).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ where: undefined }),
+      );
+      expect(prisma.orderDelivery.findMany).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ where: { data: { gte: range.startDate, lt: range.endDate } } }),
+      );
+    });
+
+    test("Should not load the scope without an actor", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.loadOverview();
+      expect(prisma.account.findUnique).not.toHaveBeenCalled();
+    });
   });
 });

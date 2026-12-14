@@ -25,7 +25,7 @@ describe("DbLoadDashboardOverview", () => {
   test("Should load without period when the range is incomplete or invalid", async () => {
     const { sut, repository } = makeSut();
     const overview = await sut.load({ startDate: new Date("x"), endDate: new Date("2026-11-07") });
-    expect(repository.loadOverview).toHaveBeenCalledWith(undefined);
+    expect(repository.loadOverview).toHaveBeenCalledWith(undefined, undefined);
     expect(repository.loadFinishedRevenue).not.toHaveBeenCalled();
     expect(overview.period).toBeNull();
     expect(overview.metrics.deliveredRevenuePreviousPeriod).toBeNull();
@@ -36,13 +36,22 @@ describe("DbLoadDashboardOverview", () => {
     const startDate = new Date("2026-11-08T03:00:00.000Z");
     const endDate = new Date("2026-11-15T03:00:00.000Z");
     const overview = await sut.load({ startDate, endDate });
-    expect(repository.loadOverview).toHaveBeenCalledWith({ startDate, endDate });
+    expect(repository.loadOverview).toHaveBeenCalledWith({ startDate, endDate }, undefined);
     expect(repository.loadFinishedRevenue).toHaveBeenCalledWith({
       startDate: new Date("2026-11-01T03:00:00.000Z"),
       endDate: new Date("2026-11-08T03:00:00.000Z"),
-    });
+    }, undefined);
     expect(overview.period).toEqual({ startDate, endDate });
     expect(overview.metrics.deliveredRevenuePreviousPeriod).toBe(80);
+  });
+
+  test("Should pass the actor account id to every repository call", async () => {
+    const { sut, repository } = makeSut();
+    const startDate = new Date("2026-11-08T03:00:00.000Z");
+    const endDate = new Date("2026-11-15T03:00:00.000Z");
+    await sut.load({ startDate, endDate }, 7);
+    expect(repository.loadOverview).toHaveBeenCalledWith({ startDate, endDate }, 7);
+    expect(repository.loadFinishedRevenue).toHaveBeenCalledWith(expect.any(Object), 7);
   });
 
   test("Should map the metrics and latest deliveries", async () => {
