@@ -5,6 +5,11 @@ import { LoadCityRepository } from "../../../../data/protocols/db/city/load-city
 import { UpdateCityRepository } from "../../../../data/protocols/db/city/update-city";
 import { City } from "../../../../domain/models/city/city-model";
 import { AddCityModel } from "../../../../domain/usecases/city/add-city";
+import { CityNameInUseError } from "../../../../domain/errors";
+import { rethrowUniqueError } from "../helpers/prisma-errors";
+
+const rethrowCityError = (error: unknown): never =>
+  rethrowUniqueError(error, { name: () => new CityNameInUseError() });
 
 export class CityMysqlRepository
   implements LoadCityRepository, AddCityRepository, UpdateCityRepository, DeleteCityRepository {
@@ -17,16 +22,24 @@ export class CityMysqlRepository
   }
 
   async add(city: AddCityModel): Promise<City> {
-    return await this.prisma.city.create({ data: { name: city.name } });
+    try {
+      return await this.prisma.city.create({ data: { name: city.name } });
+    } catch (error) {
+      rethrowCityError(error);
+    }
   }
 
   async update(id: number, data: Partial<City>): Promise<City> {
-    return await this.prisma.city.update({
-      where: { id: Number(id) },
-      data: {
-        ...(data.name && { name: data.name }),
-      },
-    });
+    try {
+      return await this.prisma.city.update({
+        where: { id: Number(id) },
+        data: {
+          ...(data.name && { name: data.name }),
+        },
+      });
+    } catch (error) {
+      rethrowCityError(error);
+    }
   }
 
   async deleteOne(id: number): Promise<string> {

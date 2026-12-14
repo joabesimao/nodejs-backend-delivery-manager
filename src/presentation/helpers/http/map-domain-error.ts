@@ -5,6 +5,7 @@ import {
   ChatAccountNotFoundError,
   ChatMessageNotFoundError,
   ChatPermissionDeniedError,
+  CityNameInUseError,
   CpfInUseError,
   DeliverymanAccountInUseError,
   DeliverymanAccountNotFoundError,
@@ -42,6 +43,7 @@ const domainErrorMappings: Array<[ErrorClass[], (error: Error) => HttpResponse]>
   [
     [
       AccountInUseError,
+      CityNameInUseError,
       CpfInUseError,
       DeliverymanAccountInUseError,
       PlateInUseError,

@@ -1,4 +1,13 @@
+import { Prisma } from "@prisma/client";
+import { CityNameInUseError } from "../../../../domain/errors";
 import { CityMysqlRepository } from "./city-repository";
+
+const makeUniqueError = (target: string[]) =>
+  new Prisma.PrismaClientKnownRequestError("x", {
+    code: "P2002",
+    clientVersion: "6.7.0",
+    meta: { target },
+  });
 
 const makeFakeCity = () => ({ id: 1, name: "any_name" });
 
@@ -62,6 +71,12 @@ describe("City MySql Repository", () => {
       prisma.city.create.mockRejectedValueOnce(new Error());
       await expect(sut.add({ name: "any_name" })).rejects.toThrow();
     });
+
+    test("Should throw CityNameInUseError if the name is already in use", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.city.create.mockRejectedValueOnce(makeUniqueError(["name"]));
+      await expect(sut.add({ name: "any_name" })).rejects.toThrow(CityNameInUseError);
+    });
   });
 
   describe("update()", () => {
@@ -93,6 +108,12 @@ describe("City MySql Repository", () => {
       const { sut, prisma } = makeSut();
       prisma.city.update.mockRejectedValueOnce(new Error());
       await expect(sut.update(1, { name: "new_name" })).rejects.toThrow();
+    });
+
+    test("Should throw CityNameInUseError if the new name is already in use", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.city.update.mockRejectedValueOnce(makeUniqueError(["name"]));
+      await expect(sut.update(1, { name: "new_name" })).rejects.toThrow(CityNameInUseError);
     });
   });
 
