@@ -28,7 +28,7 @@ describe.each(cases)("%s", (_, Controller, errorMessage) => {
     expect(useCase.load).toHaveBeenCalledWith({
       startDate: new Date("2026-11-01T00:00:00.000Z"),
       endDate: new Date("2026-11-07T00:00:00.000Z"),
-    });
+    }, undefined);
   });
 
   test("Should map civil dates to the Sao Paulo business range", async () => {
@@ -37,19 +37,25 @@ describe.each(cases)("%s", (_, Controller, errorMessage) => {
     expect(useCase.load).toHaveBeenCalledWith({
       startDate: new Date("2026-11-01T03:00:00.000Z"),
       endDate: new Date("2026-11-08T03:00:00.000Z"),
-    });
+    }, undefined);
   });
 
   test("Should ignore instants without offset", async () => {
     const { sut, useCase } = makeSut();
     await sut.handle({ query: { startDate: "2026-11-01T00:00:00", endDate: "2026-11-07T23:59:59" } });
-    expect(useCase.load).toHaveBeenCalledWith({ startDate: undefined, endDate: undefined });
+    expect(useCase.load).toHaveBeenCalledWith({ startDate: undefined, endDate: undefined }, undefined);
   });
 
   test("Should ignore empty or non-string dates", async () => {
     const { sut, useCase } = makeSut();
     await sut.handle({ query: { startDate: "", endDate: ["2026-11-07"] } });
-    expect(useCase.load).toHaveBeenCalledWith({ startDate: undefined, endDate: undefined });
+    expect(useCase.load).toHaveBeenCalledWith({ startDate: undefined, endDate: undefined }, undefined);
+  });
+
+  test("Should pass the actor account id to the use case", async () => {
+    const { sut, useCase } = makeSut();
+    await sut.handle({ query: {}, actor: { id: 7, role: "user", unitStoreId: 2 } });
+    expect(useCase.load).toHaveBeenCalledWith({ startDate: undefined, endDate: undefined }, 7);
   });
 
   test("Should return 200 with the result", async () => {

@@ -23,8 +23,8 @@ export interface DashboardOverviewData {
 }
 
 export interface LoadDashboardOverviewRepository {
-  loadOverview(range?: DateRange): Promise<DashboardOverviewData>;
-  loadFinishedRevenue(range: DateRange): Promise<number>;
+  loadOverview(range?: DateRange, actorAccountId?: number): Promise<DashboardOverviewData>;
+  loadFinishedRevenue(range: DateRange, actorAccountId?: number): Promise<number>;
 }
 
 export interface DashboardOrderTimeline {
@@ -34,7 +34,7 @@ export interface DashboardOrderTimeline {
 }
 
 export interface LoadDashboardOrderTimelineRepository {
-  loadOrderTimeline(range: DateRange): Promise<DashboardOrderTimeline[]>;
+  loadOrderTimeline(range: DateRange, actorAccountId?: number): Promise<DashboardOrderTimeline[]>;
 }
 
 export interface DashboardOrderLocation {
@@ -45,5 +45,8 @@ export interface DashboardOrderLocation {
 }
 
 export interface LoadDashboardOrderLocationsRepository {
-  loadOrderLocations(range?: DateRange): Promise<DashboardOrderLocation[]>;
+  loadOrderLocations(
+    range?: DateRange,
+    actorAccountId?: number,
+  ): Promise<DashboardOrderLocation[]>;
 }

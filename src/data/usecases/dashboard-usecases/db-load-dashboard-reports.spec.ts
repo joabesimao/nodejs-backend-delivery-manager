@@ -17,9 +17,11 @@ describe("DbLoadDashboardReports", () => {
     const startDate = new Date("2026-11-01");
     const endDate = new Date("2026-11-07");
     await sut.load({ startDate, endDate });
-    expect(repository.loadOrderLocations).toHaveBeenLastCalledWith({ startDate, endDate });
+    expect(repository.loadOrderLocations).toHaveBeenLastCalledWith({ startDate, endDate }, undefined);
     await sut.load({ startDate });
-    expect(repository.loadOrderLocations).toHaveBeenLastCalledWith(undefined);
+    expect(repository.loadOrderLocations).toHaveBeenLastCalledWith(undefined, undefined);
+    await sut.load({}, 7);
+    expect(repository.loadOrderLocations).toHaveBeenLastCalledWith(undefined, 7);
   });
 
   test("Should summarize by status, neighborhood and city", async () => {

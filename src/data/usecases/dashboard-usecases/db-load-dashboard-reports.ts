@@ -11,9 +11,10 @@ export class DbLoadDashboardReports implements LoadDashboardReports {
     private readonly loadDashboardOrderLocationsRepository: LoadDashboardOrderLocationsRepository,
   ) {}
 
-  async load(filter: DashboardPeriodFilter): Promise<DashboardReports> {
+  async load(filter: DashboardPeriodFilter, actorAccountId?: number): Promise<DashboardReports> {
     const orders = await this.loadDashboardOrderLocationsRepository.loadOrderLocations(
       toValidRange(filter),
+      actorAccountId,
     );
 
     const finishedOrders = orders.filter((order) => order.status === "finished");

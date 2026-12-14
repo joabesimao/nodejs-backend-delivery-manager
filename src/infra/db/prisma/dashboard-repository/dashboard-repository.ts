@@ -8,6 +8,7 @@ import {
   LoadDashboardOverviewRepository,
 } from "../../../../data/protocols/db/dashboard/dashboard-repository";
 import { DateRange } from "../../../../domain/models/dashboard/dashboard";
+import { getAccountScope, orderScopeWhere } from "../helpers/store-scope";
 
 const toDateWhere = (range?: DateRange) =>
   range ? { data: { gte: range.startDate, lt: range.endDate } } : undefined;
@@ -19,8 +20,14 @@ export class DashboardMysqlRepository
     LoadDashboardOrderLocationsRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async loadOverview(range?: DateRange): Promise<DashboardOverviewData> {
-    const ordersWhere = toDateWhere(range);
+  private async ordersWhere(range?: DateRange, actorAccountId?: number) {
+    const scope = actorAccountId ? await getAccountScope(this.prisma, actorAccountId) : null;
+    const where = { ...toDateWhere(range), ...orderScopeWhere(scope) };
+    return Object.keys(where).length > 0 ? where : undefined;
+  }
+
+  async loadOverview(range?: DateRange, actorAccountId?: number): Promise<DashboardOverviewData> {
+    const ordersWhere = await this.ordersWhere(range, actorAccountId);
     const [clients, deliverymen, cities, neighborhoods, activeDeliveries, revenue, latestOrders] =
       await Promise.all([
         this.prisma.client.count(),
@@ -78,24 +85,30 @@ export class DashboardMysqlRepository
     };
   }
 
-  async loadFinishedRevenue(range: DateRange): Promise<number> {
+  async loadFinishedRevenue(range: DateRange, actorAccountId?: number): Promise<number> {
     const revenue = await this.prisma.orderDelivery.aggregate({
-      where: { ...toDateWhere(range), status: OrderStatus.finished },
+      where: { ...(await this.ordersWhere(range, actorAccountId)), status: OrderStatus.finished },
       _sum: { amount: true },
     });
     return revenue._sum.amount ?? 0;
   }
 
-  async loadOrderTimeline(range: DateRange): Promise<DashboardOrderTimeline[]> {
+  async loadOrderTimeline(
+    range: DateRange,
+    actorAccountId?: number,
+  ): Promise<DashboardOrderTimeline[]> {
     return await this.prisma.orderDelivery.findMany({
-      where: toDateWhere(range),
+      where: await this.ordersWhere(range, actorAccountId),
       select: { data: true, finishedAt: true, status: true },
     });
   }
 
-  async loadOrderLocations(range?: DateRange): Promise<DashboardOrderLocation[]> {
+  async loadOrderLocations(
+    range?: DateRange,
+    actorAccountId?: number,
+  ): Promise<DashboardOrderLocation[]> {
     const orders = await this.prisma.orderDelivery.findMany({
-      where: toDateWhere(range),
+      where: await this.ordersWhere(range, actorAccountId),
       include: {
         Register: {
           include: {
