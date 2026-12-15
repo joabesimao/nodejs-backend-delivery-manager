@@ -64,6 +64,7 @@ export class ProductMysqlRepository
           unit: rest.unit,
           barcode: rest.barcode || null,
           status: rest.status,
+          stock: rest.stock,
           notes: rest.notes,
           imageBase64: imageBase64 ? normalizeBase64(imageBase64) : imageBase64,
           imageMimeType: rest.imageMimeType,
@@ -134,6 +135,7 @@ export class ProductMysqlRepository
           ...(rest.unit !== undefined && { unit: rest.unit }),
           ...(rest.barcode !== undefined && { barcode: rest.barcode || null }),
           ...(rest.status !== undefined && { status: rest.status }),
+          ...(rest.stock !== undefined && { stock: rest.stock }),
           ...(rest.notes !== undefined && { notes: rest.notes }),
           ...(imageBase64 !== undefined && {
             imageBase64: imageBase64 ? normalizeBase64(imageBase64) : imageBase64,

@@ -11,6 +11,7 @@ export interface AddProductModel {
   unit?: string;
   barcode?: string;
   status?: boolean;
+  stock?: number;
   notes?: string;
   imageBase64?: string;
   imageMimeType?: string;
