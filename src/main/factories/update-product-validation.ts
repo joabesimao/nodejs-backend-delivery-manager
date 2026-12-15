@@ -4,6 +4,7 @@ import {
   ProductVariationsValidation,
   ProductImageValidation,
   PositiveNumberValidation,
+  NonNegativeIntegerValidation,
 } from "../../presentation/helpers/validators";
 import { Validation } from "../../presentation/protocols/validation";
 
@@ -20,6 +21,7 @@ export const makeUpdateProductValidation = (): ValidationComposite => {
     new OptionalFieldTypeValidation("unit", "string"),
     new OptionalFieldTypeValidation("barcode", "string"),
     new OptionalFieldTypeValidation("status", "boolean"),
+    new NonNegativeIntegerValidation("stock"),
     new OptionalFieldTypeValidation("notes", "string"),
     new ProductVariationsValidation(),
     new ProductImageValidation(),

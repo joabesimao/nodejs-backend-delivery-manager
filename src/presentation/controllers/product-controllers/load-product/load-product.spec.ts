@@ -17,6 +17,7 @@ const makeFakeProducts = (): Product[] => [
     description: "any_description",
     category: "any_category",
     status: true,
+    stock: 5,
   },
 ];
 

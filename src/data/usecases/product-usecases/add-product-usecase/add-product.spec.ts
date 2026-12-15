@@ -14,6 +14,7 @@ const makeFakeProductModel = (): AddProductModel => ({
   unit: "un.",
   barcode: "any_barcode",
   status: true,
+  stock: 5,
   notes: "any_notes",
   variations: [{ attribute: "Tamanho", value: "M" }],
 });
@@ -22,6 +23,7 @@ const makeFakeProduct = (): Product => ({
   id: 1,
   ...makeFakeProductModel(),
   status: true,
+  stock: 5,
 });
 
 interface SutTypes {

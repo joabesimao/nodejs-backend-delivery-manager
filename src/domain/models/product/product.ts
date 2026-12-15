@@ -14,6 +14,7 @@ export interface ProductModel {
   unit?: string;
   barcode?: string;
   status?: boolean;
+  stock?: number;
   notes?: string;
   imageBase64?: string;
   imageMimeType?: string;
@@ -32,6 +33,7 @@ export interface Product {
   unit?: string | null;
   barcode?: string | null;
   status: boolean;
+  stock: number;
   notes?: string | null;
   imageBase64?: string | null;
   imageMimeType?: string | null;

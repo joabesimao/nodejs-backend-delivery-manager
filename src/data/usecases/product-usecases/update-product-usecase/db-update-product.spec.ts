@@ -9,6 +9,7 @@ const makeFakeProduct = (): Product => ({
   description: "any_description",
   category: "any_category",
   status: true,
+  stock: 5,
 });
 
 const makeFakeUpdateInfo = (): Partial<ProductModel> => ({

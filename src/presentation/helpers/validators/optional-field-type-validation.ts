@@ -3,7 +3,7 @@ import { Validation } from "../../protocols/validation";
 
 type FieldType = "string" | "text" | "number" | "boolean" | "positiveInteger" | "houseNumber";
 
-const MAX_INT4 = 2147483647;
+export const MAX_INT4 = 2147483647;
 const DIGITS_ONLY = /^\d{1,9}$/;
 
 const isHouseNumber = (value: unknown): boolean =>

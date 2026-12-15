@@ -14,6 +14,7 @@ const makeFakeProductRow = () => ({
   unit: "any_unit",
   barcode: "any_barcode",
   status: true,
+  stock: 7,
   notes: "any_notes",
   imageBase64: "any_base64",
   imageMimeType: "image/png",
@@ -58,6 +59,7 @@ const makeFakeAddProduct = () => ({
   unit: "any_unit",
   barcode: "any_barcode",
   status: true,
+  stock: 7,
   notes: "any_notes",
   imageBase64: "data:image/png;base64,any_base64",
   imageMimeType: "image/png",
@@ -82,6 +84,7 @@ describe("Product MySql Repository", () => {
           unit: fakeProduct.unit,
           barcode: fakeProduct.barcode,
           status: fakeProduct.status,
+          stock: fakeProduct.stock,
           notes: fakeProduct.notes,
           imageBase64: "any_base64",
           imageMimeType: fakeProduct.imageMimeType,
@@ -91,6 +94,20 @@ describe("Product MySql Repository", () => {
         },
         include: { variations: true },
       });
+    });
+
+    test("Should pass stock undefined when it is not provided", async () => {
+      const { sut, prisma } = makeSut();
+      const { stock, ...productWithoutStock } = makeFakeAddProduct();
+      await sut.add(productWithoutStock);
+      const callArg = prisma.product.create.mock.calls[0][0];
+      expect(callArg.data.stock).toBeUndefined();
+    });
+
+    test("Should return the product with stock as number", async () => {
+      const { sut } = makeSut();
+      const product = await sut.add(makeFakeAddProduct());
+      expect(product.stock).toBe(7);
     });
 
     test("Should keep imageBase64 unchanged when it has no data: prefix", async () => {
@@ -121,6 +138,7 @@ describe("Product MySql Repository", () => {
       });
       const product = await sut.add(makeFakeAddProduct() as any);
       expect(product.price).toBe(10.5);
+      expect(product.stock).toBe(7);
     });
 
     test("Should throw if prisma.product.create throws", async () => {
@@ -189,6 +207,7 @@ describe("Product MySql Repository", () => {
       prisma.product.count.mockResolvedValueOnce(1);
       const result = await sut.getAllProducts();
       expect(result.items[0].price).toBe(10.5);
+      expect(result.items[0].stock).toBe(7);
       expect(result.total).toBe(1);
     });
 
@@ -249,6 +268,7 @@ describe("Product MySql Repository", () => {
         unit: "new_unit",
         barcode: "new_barcode",
         status: false,
+        stock: 0,
         notes: "new_notes",
         imageBase64: "data:image/png;base64,new_base64",
         imageMimeType: "image/jpeg",
@@ -267,6 +287,7 @@ describe("Product MySql Repository", () => {
           unit: "new_unit",
           barcode: "new_barcode",
           status: false,
+          stock: 0,
           notes: "new_notes",
           imageBase64: "new_base64",
           imageMimeType: "image/jpeg",
@@ -287,6 +308,14 @@ describe("Product MySql Repository", () => {
         data: {},
         include: { variations: true },
       });
+    });
+
+    test("Should include stock 0 in update data", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.updateProduct(1, { stock: 0 });
+      expect(prisma.product.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { stock: 0 } }),
+      );
     });
 
     test("Should keep imageBase64 unchanged when falsy (e.g. empty string)", async () => {
