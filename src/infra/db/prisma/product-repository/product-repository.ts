@@ -14,7 +14,7 @@ import {
 } from "../../../../domain/models/product/product";
 import { AddProductModel } from "../../../../domain/usecases/product/add-product/add-product";
 import { BarcodeInUseError } from "../../../../domain/errors";
-import { rethrowUniqueError } from "../helpers/prisma-errors";
+import { rethrowDeleteError, rethrowUniqueError } from "../helpers/prisma-errors";
 import { ExistsProductByBarcodeRepository } from "../../../../data/protocols/db/product/exists-product-by-barcode-repository";
 
 const normalizeBase64 = (imageBase64: string): string => {
@@ -157,9 +157,13 @@ export class ProductMysqlRepository
   }
 
   async deleteById(id: number): Promise<string> {
-    await this.prisma.product.delete({
-      where: { id: Number(id) },
-    });
+    try {
+      await this.prisma.product.delete({
+        where: { id: Number(id) },
+      });
+    } catch (error) {
+      rethrowDeleteError(error);
+    }
     return "Deletado com sucesso!";
   }
 }

@@ -1,5 +1,6 @@
 import { AddOrderDelivery } from "../../../../domain/usecases/order-delivery/add-order-delivery";
 import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { InvalidParamError } from "../../../errors/invalid-params-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
@@ -65,7 +66,8 @@ export class AddOrderDeliveryController implements Controller {
         return badRequest(error);
       }
 
-      const { amount, quantity, registerId, deliverymanId } = httpRequest.body;
+      const { amount, quantity, registerId, deliverymanId, items } =
+        httpRequest.body;
       const accountId =
         Number(httpRequest.actor?.id || 0) || undefined;
 
@@ -74,8 +76,11 @@ export class AddOrderDeliveryController implements Controller {
         return badRequest(new InvalidParamError("registerId"));
       }
 
-      const parsedAmount = parseAmount(amount);
-      if (Number.isNaN(parsedAmount) || parsedAmount <= 0) {
+      const parsedAmount = items === undefined ? parseAmount(amount) : undefined;
+      if (
+        parsedAmount !== undefined &&
+        (Number.isNaN(parsedAmount) || parsedAmount <= 0)
+      ) {
         return badRequest(new InvalidParamError("amount"));
       }
 
@@ -94,8 +99,16 @@ export class AddOrderDeliveryController implements Controller {
       const orderDelivery = await this.addOrderDelivery.addOrderDelivery({
         registerId: parsedRegisterId,
         deliverymanId: parsedDeliverymanId,
-        amount: parsedAmount,
-        quantity: String(quantity),
+        ...(items === undefined
+          ? { amount: parsedAmount, quantity: String(quantity) }
+          : {
+              items: items.map(
+                (item: { productId: number; quantity: number }) => ({
+                  productId: item.productId,
+                  quantity: item.quantity,
+                }),
+              ),
+            }),
         accountId,
       });
 
@@ -127,7 +140,7 @@ export class AddOrderDeliveryController implements Controller {
         return badRequest(new Error("Dados invalidos para criar pedido"));
       }
 
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

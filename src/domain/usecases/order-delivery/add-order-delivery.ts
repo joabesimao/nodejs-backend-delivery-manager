@@ -1,10 +1,16 @@
 import { OrderDeliveryModel } from "../../models/order-delivery/order-delivery";
 
+export interface AddOrderItemInput {
+  productId: number;
+  quantity: number;
+}
+
 export interface AddOrderDeliveryModel {
   registerId: number;
   deliverymanId?: number;
-  quantity: string;
-  amount: number;
+  quantity?: string;
+  amount?: number;
+  items?: AddOrderItemInput[];
   accountId?: number;
 }
 

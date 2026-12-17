@@ -39,7 +39,7 @@ describe("Dashboard MySql Repository", () => {
       _sum: { amount: true },
     });
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith({
-      where: undefined,
+      where: { status: { not: "canceled" } },
       include: { Register: { include: { client: true } }, deliveryman: true },
       orderBy: { data: "desc" },
       take: 5,
@@ -78,7 +78,7 @@ describe("Dashboard MySql Repository", () => {
     const { sut, prisma } = makeSut();
     await sut.loadOrderTimeline(range);
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith({
-      where: { data: { gte: range.startDate, lt: range.endDate } },
+      where: { data: { gte: range.startDate, lt: range.endDate }, status: { not: "canceled" } },
       select: { data: true, finishedAt: true, status: true },
     });
   });
@@ -91,7 +91,7 @@ describe("Dashboard MySql Repository", () => {
     ]);
     const locations = await sut.loadOrderLocations(range);
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith({
-      where: { data: { gte: range.startDate, lt: range.endDate } },
+      where: { data: { gte: range.startDate, lt: range.endDate }, status: { not: "canceled" } },
       include: { Register: { include: { address: true } } },
     });
     expect(locations).toEqual([
@@ -113,6 +113,7 @@ describe("Dashboard MySql Repository", () => {
       arrangeAccount(prisma, { role: "user", unitStoreId: 2 });
       prisma.unitStore.findUnique.mockResolvedValue({ id: 2, parentStoreId: null });
       const scoped = { unitStoreId: { in: [2] } };
+      const scopedWhere = { ...scoped, status: { not: "canceled" } };
 
       await sut.loadOverview(range, 7);
       await sut.loadFinishedRevenue(range, 7);
@@ -132,7 +133,7 @@ describe("Dashboard MySql Repository", () => {
         expect(args.where).toEqual(expect.objectContaining(scoped));
       });
       expect(prisma.orderDelivery.findMany).toHaveBeenLastCalledWith(
-        expect.objectContaining({ where: scoped }),
+        expect.objectContaining({ where: scopedWhere }),
       );
     });
 
@@ -146,7 +147,7 @@ describe("Dashboard MySql Repository", () => {
       await sut.loadOrderLocations(undefined, 7);
 
       expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { unitStoreId: { in: [1, 2] } } }),
+        expect.objectContaining({ where: { unitStoreId: { in: [1, 2] }, status: { not: "canceled" } } }),
       );
     });
 
@@ -159,11 +160,11 @@ describe("Dashboard MySql Repository", () => {
 
       expect(prisma.orderDelivery.findMany).toHaveBeenNthCalledWith(
         1,
-        expect.objectContaining({ where: undefined }),
+        expect.objectContaining({ where: { status: { not: "canceled" } } }),
       );
       expect(prisma.orderDelivery.findMany).toHaveBeenNthCalledWith(
         2,
-        expect.objectContaining({ where: { data: { gte: range.startDate, lt: range.endDate } } }),
+        expect.objectContaining({ where: { data: { gte: range.startDate, lt: range.endDate }, status: { not: "canceled" } } }),
       );
     });
 

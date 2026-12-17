@@ -1,5 +1,9 @@
 import { Prisma } from "@prisma/client";
-import { BarcodeInUseError } from "../../../../domain/errors";
+import {
+  BarcodeInUseError,
+  NotFoundError,
+  ResourceInUseError,
+} from "../../../../domain/errors";
 import { ProductMysqlRepository } from "./product-repository";
 
 const makeFakeProductRow = () => ({
@@ -361,6 +365,29 @@ describe("Product MySql Repository", () => {
       const { sut, prisma } = makeSut();
       prisma.product.delete.mockRejectedValueOnce(new Error());
       await expect(sut.deleteById(1)).rejects.toThrow();
+    });
+
+    test("Should throw ResourceInUseError if delete fails on a foreign key", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.product.delete.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("x", { code: "P2003", clientVersion: "6.7.0" }),
+      );
+      await expect(sut.deleteById(1)).rejects.toBeInstanceOf(ResourceInUseError);
+    });
+
+    test("Should throw NotFoundError if delete fails with another known Prisma error", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.product.delete.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("x", { code: "P2025", clientVersion: "6.7.0" }),
+      );
+      await expect(sut.deleteById(1)).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    test("Should rethrow unknown errors as they are", async () => {
+      const { sut, prisma } = makeSut();
+      const error = new Error("db down");
+      prisma.product.delete.mockRejectedValueOnce(error);
+      await expect(sut.deleteById(1)).rejects.toBe(error);
     });
   });
 

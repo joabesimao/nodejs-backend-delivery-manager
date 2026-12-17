@@ -1,6 +1,12 @@
 import { ResourceInUseError } from "../../../../domain/errors/resource-in-use-error";
 import { Prisma } from "@prisma/client";
 import { NotFoundError } from "../../../../domain/errors/not-found-error";
+import {
+  InsufficientStockError,
+  InvalidOrderItemsError,
+  OrderCanceledError,
+  OrderStatusTransitionError,
+} from "../../../../domain/errors";
 import { OrderDeliveryMySqlRepository } from "./order-delivery-mysql-repository";
 import { emitDeliveryRealtime } from "../../../../main/realtime/realtime-state";
 import {
@@ -38,14 +44,24 @@ const makeFakeOrder = (overrides: Partial<any> = {}) => ({
   unitStore: { id: 10 },
   deliveryman: null,
   Register: { id: 1, client: {}, address: {} },
+  items: [],
   ...overrides,
 });
 
-const makeFakePrisma = () => ({
+const makeFakePrisma = () => {
+  const prisma = {
+  $transaction: jest.fn(),
+  orderDeliveryItem: { findMany: jest.fn().mockResolvedValue([]) },
+  product: {
+    update: jest.fn(),
+    findMany: jest.fn().mockResolvedValue([]),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+  },
   orderDelivery: {
     findMany: jest.fn().mockResolvedValue([makeFakeOrder()]),
     create: jest.fn().mockResolvedValue(makeFakeOrder()),
     findUnique: jest.fn().mockResolvedValue(makeFakeOrder()),
+    findUniqueOrThrow: jest.fn().mockResolvedValue(makeFakeOrder()),
     findFirst: jest.fn().mockResolvedValue(makeFakeOrder()),
     update: jest.fn().mockResolvedValue(makeFakeOrder()),
     updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -60,7 +76,12 @@ const makeFakePrisma = () => ({
   unitStore: {
     findUnique: jest.fn().mockResolvedValue({ id: 10 }),
   },
-});
+  };
+  prisma.$transaction.mockImplementation((callback: (tx: unknown) => unknown) =>
+    callback(prisma),
+  );
+  return prisma;
+};
 
 type FakePrisma = ReturnType<typeof makeFakePrisma>;
 
@@ -101,6 +122,7 @@ describe("OrderDelivery MySql Repository", () => {
           unitStore: true,
           deliveryman: true,
           Register: { include: { client: true, address: true } },
+          items: expect.any(Object),
         },
       });
     });
@@ -285,6 +307,274 @@ describe("OrderDelivery MySql Repository", () => {
     });
   });
 
+  describe("addOrderOfDelivery() with items", () => {
+    const makeItemsOrder = (items: Array<{ productId: number; quantity: number }>) => ({
+      registerId: 1,
+      items,
+    });
+
+    const mockProducts = (
+      prisma: FakePrisma,
+      products: Array<{ id: number; price: number | string }>,
+    ): void => {
+      prisma.product.findMany.mockResolvedValueOnce(products);
+    };
+
+    test("Should create the order in a transaction with computed amount, quantity and items", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [
+        { id: 1, price: 10 },
+        { id: 2, price: "2.5" },
+      ]);
+      await sut.addOrderOfDelivery(
+        makeItemsOrder([
+          { productId: 2, quantity: 4 },
+          { productId: 1, quantity: 3 },
+        ]),
+      );
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      const arg = prisma.orderDelivery.create.mock.calls[0][0];
+      expect(arg.data.amount).toBe(40);
+      expect(arg.data.quantity).toBe("7");
+      expect(arg.data.items).toEqual({
+        create: [
+          { productId: 1, quantity: 3, unitPrice: 10 },
+          { productId: 2, quantity: 4, unitPrice: 2.5 },
+        ],
+      });
+      expect(arg.data.registerId).toBe(1);
+      expect(arg.include).toBeDefined();
+    });
+
+    test("Should not use the legacy create path with amount/quantity from the input when items are given", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [{ id: 1, price: 5 }]);
+      await sut.addOrderOfDelivery({
+        ...makeItemsOrder([{ productId: 1, quantity: 2 }]),
+        amount: 999,
+        quantity: "999",
+      });
+      const arg = prisma.orderDelivery.create.mock.calls[0][0];
+      expect(arg.data.amount).toBe(10);
+      expect(arg.data.quantity).toBe("2");
+    });
+
+    test("Should avoid floating point errors computing amount (10.10 x 3)", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [{ id: 1, price: 10.1 }]);
+      await sut.addOrderOfDelivery(makeItemsOrder([{ productId: 1, quantity: 3 }]));
+      const arg = prisma.orderDelivery.create.mock.calls[0][0];
+      expect(arg.data.amount).toBe(30.3);
+      expect(arg.data.items.create[0].unitPrice).toBe(10.1);
+    });
+
+    test("Should sum several decimal prices exactly", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [
+        { id: 1, price: 0.1 },
+        { id: 2, price: 0.2 },
+      ]);
+      await sut.addOrderOfDelivery(
+        makeItemsOrder([
+          { productId: 1, quantity: 1 },
+          { productId: 2, quantity: 1 },
+        ]),
+      );
+      expect(prisma.orderDelivery.create.mock.calls[0][0].data.amount).toBe(0.3);
+    });
+
+    test("Should merge duplicated productIds into a single item and a single stock decrement", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [{ id: 1, price: 4 }]);
+      await sut.addOrderOfDelivery(
+        makeItemsOrder([
+          { productId: 1, quantity: 2 },
+          { productId: 1, quantity: 3 },
+        ]),
+      );
+      expect(prisma.product.findMany).toHaveBeenCalledWith({
+        where: { id: { in: [1] }, status: true },
+        select: { id: true, price: true },
+      });
+      expect(prisma.product.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.product.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, stock: { gte: 5 } },
+        data: { stock: { decrement: 5 } },
+      });
+      const arg = prisma.orderDelivery.create.mock.calls[0][0];
+      expect(arg.data.items.create).toEqual([
+        { productId: 1, quantity: 5, unitPrice: 4 },
+      ]);
+      expect(arg.data.quantity).toBe("5");
+      expect(arg.data.amount).toBe(20);
+    });
+
+    test("Should decrement stock in ascending productId order regardless of input order", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [
+        { id: 1, price: 1 },
+        { id: 5, price: 1 },
+        { id: 9, price: 1 },
+      ]);
+      await sut.addOrderOfDelivery(
+        makeItemsOrder([
+          { productId: 9, quantity: 1 },
+          { productId: 1, quantity: 1 },
+          { productId: 5, quantity: 1 },
+        ]),
+      );
+      const ids = prisma.product.updateMany.mock.calls.map(
+        (call: any[]) => call[0].where.id,
+      );
+      expect(ids).toEqual([1, 5, 9]);
+    });
+
+    test("Should throw InvalidOrderItemsError if a product does not exist or is inactive", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [{ id: 1, price: 1 }]);
+      await expect(
+        sut.addOrderOfDelivery(
+          makeItemsOrder([
+            { productId: 1, quantity: 1 },
+            { productId: 2, quantity: 1 },
+          ]),
+        ),
+      ).rejects.toBeInstanceOf(InvalidOrderItemsError);
+      expect(prisma.product.updateMany).not.toHaveBeenCalled();
+      expect(prisma.orderDelivery.create).not.toHaveBeenCalled();
+      expect(mockedEmitDeliveryRealtime).not.toHaveBeenCalled();
+    });
+
+    test("Should throw InsufficientStockError and not create the order when stock is not enough", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [
+        { id: 1, price: 1 },
+        { id: 2, price: 1 },
+      ]);
+      prisma.product.updateMany
+        .mockResolvedValueOnce({ count: 1 })
+        .mockResolvedValueOnce({ count: 0 });
+      const promise = sut.addOrderOfDelivery(
+        makeItemsOrder([
+          { productId: 1, quantity: 1 },
+          { productId: 2, quantity: 1 },
+        ]),
+      );
+      await expect(promise).rejects.toBeInstanceOf(InsufficientStockError);
+      await expect(promise).rejects.toMatchObject({ productId: 2 });
+      expect(prisma.orderDelivery.create).not.toHaveBeenCalled();
+      expect(mockedEmitDeliveryRealtime).not.toHaveBeenCalled();
+    });
+
+    test("Should emit the created realtime event after an itemized creation", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [{ id: 1, price: 1 }]);
+      await sut.addOrderOfDelivery(makeItemsOrder([{ productId: 1, quantity: 1 }]));
+      expect(mockedEmitDeliveryRealtime).toHaveBeenCalledWith({
+        eventType: "created",
+        unitStoreId: 10,
+        rootStoreId: 99,
+        orderId: 1,
+      });
+    });
+
+    test("Should map items with productName and unitPrice as number in the returned order", async () => {
+      const { sut, prisma } = makeSut();
+      mockProducts(prisma, [{ id: 1, price: 1 }]);
+      prisma.orderDelivery.create.mockResolvedValueOnce(
+        makeFakeOrder({
+          items: [
+            {
+              id: 3,
+              productId: 1,
+              quantity: 2,
+              unitPrice: "10.10",
+              product: { name: "any_product" },
+            },
+          ],
+        }),
+      );
+      const order = await sut.addOrderOfDelivery(
+        makeItemsOrder([{ productId: 1, quantity: 2 }]),
+      );
+      expect(order.items).toEqual([
+        { id: 3, productId: 1, quantity: 2, unitPrice: 10.1, productName: "any_product" },
+      ]);
+    });
+
+    test("Should use the legacy path when items is an empty list", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.addOrderOfDelivery({
+        registerId: 1,
+        amount: 50,
+        quantity: "2",
+        items: [],
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.orderDelivery.create.mock.calls[0][0].data.amount).toBe(50);
+    });
+
+    test("Should keep the scoped unitStoreId in the itemized creation", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce({ unitStoreId: 10, visibleUnitIds: [10] });
+      mockProducts(prisma, [{ id: 1, price: 1 }]);
+      await sut.addOrderOfDelivery({
+        ...makeItemsOrder([{ productId: 1, quantity: 1 }]),
+        accountId: 3,
+      });
+      expect(prisma.orderDelivery.create.mock.calls[0][0].data.unitStoreId).toBe(10);
+    });
+  });
+
+  describe("getOneOrderOfDelivery() item mapping", () => {
+    test("Should map items to the model with unitPrice as number and productName", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.findUnique.mockResolvedValueOnce(
+        makeFakeOrder({
+          items: [
+            { id: 1, productId: 4, quantity: 3, unitPrice: "7.50", product: { name: "p1" } },
+            { id: 2, productId: 5, quantity: 1, unitPrice: 2, product: { name: "p2" } },
+          ],
+        }),
+      );
+      const order = await sut.getOneOrderOfDelivery(1);
+      expect(order.items).toEqual([
+        { id: 1, productId: 4, quantity: 3, unitPrice: 7.5, productName: "p1" },
+        { id: 2, productId: 5, quantity: 1, unitPrice: 2, productName: "p2" },
+      ]);
+      expect(typeof order.items[0].unitPrice).toBe("number");
+    });
+
+    test("Should map items in the list endpoint too", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.findMany.mockResolvedValueOnce([
+        makeFakeOrder({
+          items: [{ id: 1, productId: 4, quantity: 3, unitPrice: "1.25", product: { name: "p1" } }],
+        }),
+      ]);
+      const orders = await sut.getAllOrderOfDelivery();
+      expect(orders[0].items[0]).toEqual({
+        id: 1, productId: 4, quantity: 3, unitPrice: 1.25, productName: "p1",
+      });
+    });
+
+    test("Should request items ordered by id with product name", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.getOneOrderOfDelivery(1);
+      const include = prisma.orderDelivery.findUnique.mock.calls[0][0].include;
+      expect(include.items).toEqual({
+        select: {
+          id: true,
+          productId: true,
+          quantity: true,
+          unitPrice: true,
+          product: { select: { name: true } },
+        },
+        orderBy: { id: "asc" },
+      });
+    });
+  });
+
   describe("getOneOrderOfDelivery()", () => {
     test("Should call prisma.orderDelivery.findUnique with correct params", async () => {
       const { sut, prisma } = makeSut();
@@ -295,6 +585,7 @@ describe("OrderDelivery MySql Repository", () => {
           unitStore: true,
           deliveryman: true,
           Register: { include: { client: true, address: true } },
+          items: expect.any(Object),
         },
       });
     });
@@ -357,6 +648,7 @@ describe("OrderDelivery MySql Repository", () => {
           unitStore: true,
           deliveryman: true,
           Register: { include: { client: true, address: true } },
+          items: expect.any(Object),
         },
       });
       expect(prisma.orderDelivery.findUnique).not.toHaveBeenCalled();
@@ -546,7 +838,7 @@ describe("OrderDelivery MySql Repository", () => {
       prisma.orderDelivery.findUnique.mockResolvedValueOnce(null);
       await expect(
         sut.updateOrder(1, makeFakeUpdateInfo()),
-      ).rejects.toThrow("Pedido nao encontrado");
+      ).rejects.toThrow(NotFoundError);
     });
 
     test("Should not check scope when info.accountId is not given", async () => {
@@ -586,7 +878,7 @@ describe("OrderDelivery MySql Repository", () => {
         sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 5 })),
       ).rejects.toThrow(NotFoundError);
       expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith({
-        where: { id: 1, deliverymanId: 8 },
+        where: { id: 1, deliverymanId: 8, status: { not: "canceled" } },
         data: { amount: 200, quantity: "2" },
       });
       expect(prisma.orderDelivery.update).not.toHaveBeenCalled();
@@ -601,7 +893,7 @@ describe("OrderDelivery MySql Repository", () => {
         sut.updateOrder(1, makeFakeUpdateInfo({ accountId: 5 })),
       ).rejects.toThrow(NotFoundError);
       expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 1, deliverymanId: -1 } }),
+        expect.objectContaining({ where: { id: 1, deliverymanId: -1, status: { not: "canceled" } } }),
       );
     });
 
@@ -616,6 +908,7 @@ describe("OrderDelivery MySql Repository", () => {
           unitStore: true,
           deliveryman: true,
           Register: { include: { client: true, address: true } },
+          items: expect.any(Object),
         },
       });
       expect(mockedEmitDeliveryRealtime).toHaveBeenCalledWith(
@@ -693,6 +986,187 @@ describe("OrderDelivery MySql Repository", () => {
     });
   });
 
+  describe("updateOrder() cancellation", () => {
+    const cancelInfo = (extra: Record<string, unknown> = {}) => ({
+      status: "canceled" as const,
+      ...extra,
+    });
+
+    test("Should cancel conditionally on actived/delivered, restore stock in productId order and return the order", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDeliveryItem.findMany.mockResolvedValueOnce([
+        { productId: 2, quantity: 3 },
+        { productId: 7, quantity: 1 },
+      ]);
+      prisma.orderDelivery.findUniqueOrThrow.mockResolvedValueOnce(
+        makeFakeOrder({ status: "canceled" }),
+      );
+      const order = await sut.updateOrder(1, cancelInfo());
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, status: { in: ["actived", "delivered"] } },
+        data: { status: "canceled" },
+      });
+      expect(prisma.orderDeliveryItem.findMany).toHaveBeenCalledWith({
+        where: { orderDeliveryId: 1 },
+        select: { productId: true, quantity: true },
+        orderBy: { productId: "asc" },
+      });
+      expect(prisma.product.update.mock.calls).toEqual([
+        [{ where: { id: 2 }, data: { stock: { increment: 3 } } }],
+        [{ where: { id: 7 }, data: { stock: { increment: 1 } } }],
+      ]);
+      expect(prisma.orderDelivery.update).not.toHaveBeenCalled();
+      expect(order.status).toBe("canceled");
+      expect(mockedEmitDeliveryRealtime).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: "updated", orderId: 1 }),
+      );
+    });
+
+    test("Should write only the status and include the account scope in the cancel where", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce({
+        ...entregadorScope(8),
+        deliverymanOnly: false,
+        visibleUnitIds: [10],
+      });
+      prisma.orderDelivery.findUniqueOrThrow.mockResolvedValueOnce(
+        makeFakeOrder({ status: "canceled" }),
+      );
+      await sut.updateOrder(1, cancelInfo({ accountId: 3, amount: 5, quantity: "9" }));
+      expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 1,
+          status: { in: ["actived", "delivered"] },
+          unitStoreId: { in: [10] },
+        },
+        data: { status: "canceled" },
+      });
+    });
+
+    test("Should cancel an order without items without touching stock", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.updateOrder(1, cancelInfo());
+      expect(prisma.product.update).not.toHaveBeenCalled();
+    });
+
+    test("Should check the order exists and is in scope before canceling", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.findUnique.mockResolvedValueOnce(null);
+      await expect(sut.updateOrder(1, cancelInfo())).rejects.toBeInstanceOf(NotFoundError);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    test("Should throw when the order unit is not visible in the scope", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.findUnique.mockResolvedValueOnce({ id: 1, unitStoreId: 50 });
+      mockedGetAccountScope.mockResolvedValueOnce({ visibleUnitIds: [10] });
+      await expect(sut.updateOrder(1, cancelInfo({ accountId: 3 }))).rejects.toThrow(
+        "Sem permissao para atualizar entrega dessa loja",
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    test("Should throw NotFoundError when the order vanished between the check and the update", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.orderDelivery.findUnique
+        .mockResolvedValueOnce({ id: 1, unitStoreId: 10 })
+        .mockResolvedValueOnce(null);
+      await expect(sut.updateOrder(1, cancelInfo())).rejects.toBeInstanceOf(NotFoundError);
+      expect(prisma.product.update).not.toHaveBeenCalled();
+    });
+
+    test("Should throw OrderCanceledError when the order is already canceled", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.orderDelivery.findUnique
+        .mockResolvedValueOnce({ id: 1, unitStoreId: 10 })
+        .mockResolvedValueOnce({ status: "canceled" });
+      await expect(sut.updateOrder(1, cancelInfo())).rejects.toBeInstanceOf(OrderCanceledError);
+      expect(prisma.product.update).not.toHaveBeenCalled();
+      expect(mockedEmitDeliveryRealtime).not.toHaveBeenCalled();
+    });
+
+    test("Should throw OrderStatusTransitionError when the order is finished", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.orderDelivery.findUnique
+        .mockResolvedValueOnce({ id: 1, unitStoreId: 10 })
+        .mockResolvedValueOnce({ status: "finished" });
+      const promise = sut.updateOrder(1, cancelInfo());
+      await expect(promise).rejects.toBeInstanceOf(OrderStatusTransitionError);
+      expect(prisma.product.update).not.toHaveBeenCalled();
+    });
+
+    test("Should not restore stock twice for a concurrent cancel that lost the race", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDeliveryItem.findMany.mockResolvedValue([{ productId: 1, quantity: 5 }]);
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.orderDelivery.findUnique
+        .mockResolvedValueOnce({ id: 1, unitStoreId: 10 })
+        .mockResolvedValueOnce({ status: "canceled" });
+      await expect(sut.updateOrder(1, cancelInfo())).rejects.toBeInstanceOf(OrderCanceledError);
+      expect(prisma.product.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("updateOrder() not canceled guard", () => {
+    test("Should send status not canceled in the where of a regular update", async () => {
+      const { sut, prisma } = makeSut();
+      await sut.updateOrder(1, { status: "delivered" });
+      expect(prisma.orderDelivery.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 1, status: { not: "canceled" } },
+        }),
+      );
+    });
+
+    test("Should throw OrderCanceledError when the update misses because the order is canceled", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.update.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("x", { code: "P2025", clientVersion: "6.7.0" }),
+      );
+      prisma.orderDelivery.findFirst.mockResolvedValueOnce({ status: "canceled" });
+      await expect(sut.updateOrder(1, { status: "delivered" })).rejects.toBeInstanceOf(
+        OrderCanceledError,
+      );
+    });
+
+    test("Should throw NotFoundError when the update misses and the order is not canceled", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.update.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("x", { code: "P2025", clientVersion: "6.7.0" }),
+      );
+      prisma.orderDelivery.findFirst.mockResolvedValueOnce(null);
+      await expect(sut.updateOrder(1, { status: "delivered" })).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+    });
+
+    test("Should rethrow non-P2025 errors from update", async () => {
+      const { sut, prisma } = makeSut();
+      const error = new Error("db down");
+      prisma.orderDelivery.update.mockRejectedValueOnce(error);
+      await expect(sut.updateOrder(1, { status: "delivered" })).rejects.toBe(error);
+    });
+
+    test("Should throw OrderCanceledError for an entregador when the order is canceled", async () => {
+      const { sut, prisma } = makeSut();
+      mockedGetAccountScope.mockResolvedValueOnce(entregadorScope(8));
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.orderDelivery.findFirst.mockResolvedValueOnce({ status: "canceled" });
+      await expect(
+        sut.updateOrder(1, { status: "delivered", accountId: 5 }),
+      ).rejects.toBeInstanceOf(OrderCanceledError);
+      expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 1, deliverymanId: 8, status: { not: "canceled" } },
+        }),
+      );
+    });
+  });
+
   describe("deleteById()", () => {
     test("Should throw if order does not exist", async () => {
       const { sut, prisma } = makeSut();
@@ -716,6 +1190,44 @@ describe("OrderDelivery MySql Repository", () => {
       await expect(sut.deleteById(1, 3)).rejects.toThrow(
         "Sem permissao para deletar entrega dessa loja",
       );
+    });
+
+    test("Should cancel the order, restore stock and then delete when the order was not canceled", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDeliveryItem.findMany.mockResolvedValueOnce([
+        { productId: 3, quantity: 2 },
+      ]);
+      await sut.deleteById(1);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.orderDelivery.updateMany).toHaveBeenCalledWith({
+        where: { id: 1, status: { not: "canceled" } },
+        data: { status: "canceled" },
+      });
+      expect(prisma.product.update).toHaveBeenCalledWith({
+        where: { id: 3 },
+        data: { stock: { increment: 2 } },
+      });
+      expect(prisma.orderDelivery.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+      const restoreOrder = prisma.product.update.mock.invocationCallOrder[0];
+      const deleteOrder = prisma.orderDelivery.delete.mock.invocationCallOrder[0];
+      expect(restoreOrder).toBeLessThan(deleteOrder);
+    });
+
+    test("Should not restore stock when the order was already canceled", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.orderDeliveryItem.findMany.mockResolvedValue([{ productId: 3, quantity: 2 }]);
+      await sut.deleteById(1);
+      expect(prisma.orderDeliveryItem.findMany).not.toHaveBeenCalled();
+      expect(prisma.product.update).not.toHaveBeenCalled();
+      expect(prisma.orderDelivery.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+    });
+
+    test("Should not emit realtime when the transaction fails", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.orderDelivery.delete.mockRejectedValueOnce(new Error("db down"));
+      await expect(sut.deleteById(1)).rejects.toThrow("db down");
+      expect(mockedEmitDeliveryRealtime).not.toHaveBeenCalled();
     });
 
     test("Should call prisma.orderDelivery.delete with correct id", async () => {
