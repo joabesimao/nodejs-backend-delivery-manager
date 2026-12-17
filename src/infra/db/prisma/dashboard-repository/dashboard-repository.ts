@@ -22,8 +22,11 @@ export class DashboardMysqlRepository
 
   private async ordersWhere(range?: DateRange, actorAccountId?: number) {
     const scope = actorAccountId ? await getAccountScope(this.prisma, actorAccountId) : null;
-    const where = { ...toDateWhere(range), ...orderScopeWhere(scope) };
-    return Object.keys(where).length > 0 ? where : undefined;
+    return {
+      ...toDateWhere(range),
+      ...orderScopeWhere(scope),
+      status: { not: OrderStatus.canceled },
+    };
   }
 
   async loadOverview(range?: DateRange, actorAccountId?: number): Promise<DashboardOverviewData> {

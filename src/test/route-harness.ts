@@ -25,16 +25,20 @@ export const createPrismaMock = (): PrismaMock => {
       },
     );
 
-  return new Proxy<PrismaMock>(
+  const mock: PrismaMock = new Proxy<PrismaMock>(
     {},
     {
       get: (_target, model) => {
         if (typeof model !== "string" || model === "then") return undefined;
+        if (model === "$transaction") {
+          return (callback: (tx: PrismaMock) => unknown) => callback(mock);
+        }
         if (!models.has(model)) models.set(model, makeModel());
         return models.get(model);
       },
     },
   );
+  return mock;
 };
 
 export const makeAccessToken = async (accountId: number): Promise<string> =>

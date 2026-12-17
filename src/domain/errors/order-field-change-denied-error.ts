@@ -1,6 +1,6 @@
 export class OrderFieldChangeDeniedError extends Error {
-  constructor() {
-    super("Entregador não pode alterar o valor nem o entregador da entrega.");
+  constructor(message = "Entregador não pode alterar o valor nem o entregador da entrega.") {
+    super(message);
     this.name = "OrderFieldChangeDeniedError";
   }
 }

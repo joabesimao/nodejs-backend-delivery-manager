@@ -9,7 +9,7 @@ import { InvalidParamError } from "../../../errors/invalid-params-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
-const ORDER_STATUSES = ["actived", "delivered", "finished"];
+const ORDER_STATUSES = ["actived", "delivered", "finished", "canceled"];
 
 const parseAmount = (value: unknown): number => {
   if (typeof value === "number") {

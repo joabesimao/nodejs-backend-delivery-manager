@@ -135,7 +135,7 @@ describe("GET /api/dashboard/overview", () => {
     expect(prisma.orderDelivery.aggregate).toHaveBeenCalledTimes(1);
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: undefined,
+        where: { status: { not: "canceled" } },
         orderBy: { data: "desc" },
         take: 5,
       }),
@@ -244,7 +244,7 @@ describe("GET /api/dashboard/performance", () => {
       peakDay: { date: "2026-11-03", label: "ter", total: 2 },
     });
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith({
-      where: { data: { gte: new Date(startDate), lt: new Date(endDate) } },
+      where: { data: { gte: new Date(startDate), lt: new Date(endDate) }, status: { not: "canceled" } },
       select: { data: true, finishedAt: true, status: true },
     });
   });
@@ -277,6 +277,7 @@ describe("GET /api/dashboard/performance", () => {
           gte: new Date("2026-11-01T03:00:00.000Z"),
           lt: new Date("2026-11-08T03:00:00.000Z"),
         },
+        status: { not: "canceled" },
       },
       select: { data: true, finishedAt: true, status: true },
     });
@@ -364,7 +365,7 @@ describe("GET /api/dashboard/reports", () => {
       ],
     });
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith({
-      where: undefined,
+      where: { status: { not: "canceled" } },
       include: { Register: { include: { address: true } } },
     });
   });
@@ -388,7 +389,7 @@ describe("GET /api/dashboard/reports", () => {
     });
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { data: { gte: new Date(startDate), lt: new Date(endDate) } },
+        where: { data: { gte: new Date(startDate), lt: new Date(endDate) }, status: { not: "canceled" } },
       }),
     );
   });
@@ -419,7 +420,7 @@ describe("Escopo por unidade no dashboard", () => {
 
     expect(response.status).toBe(200);
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { unitStoreId: { in: [2] } } }),
+      expect.objectContaining({ where: { unitStoreId: { in: [2] }, status: { not: "canceled" } } }),
     );
   });
 
@@ -434,7 +435,55 @@ describe("Escopo por unidade no dashboard", () => {
 
     expect(response.status).toBe(200);
     expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { unitStoreId: { in: [1, 2] } } }),
+      expect.objectContaining({ where: { unitStoreId: { in: [1, 2] }, status: { not: "canceled" } } }),
+    );
+  });
+});
+
+describe("Pedidos cancelados no dashboard", () => {
+  const arrange = () => {
+    prisma.client.count.mockResolvedValue(0);
+    prisma.deliveryman.count.mockResolvedValue(0);
+    prisma.city.count.mockResolvedValue(0);
+    prisma.neighborhood.count.mockResolvedValue(0);
+    prisma.orderDelivery.count.mockResolvedValue(0);
+    prisma.orderDelivery.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+    prisma.orderDelivery.findMany.mockResolvedValue([]);
+  };
+
+  test.each([
+    "/dashboard/overview",
+    "/dashboard/performance",
+    "/dashboard/reports",
+  ])("%s exclui status canceled das consultas de pedidos", async (path) => {
+    arrange();
+
+    const response = await request(app)
+      .get(`/api${path}`)
+      .set("x-access-token", token);
+
+    expect(response.status).toBe(200);
+    expect(prisma.orderDelivery.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: { not: "canceled" } }),
+      }),
+    );
+  });
+
+  test("overview não conta cancelado como entrega ativa nem como receita", async () => {
+    arrange();
+
+    await request(app)
+      .get("/api/dashboard/overview")
+      .set("x-access-token", token);
+
+    expect(prisma.orderDelivery.count).toHaveBeenCalledWith({
+      where: { status: { in: ["actived", "delivered"] } },
+    });
+    expect(prisma.orderDelivery.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: "finished" }),
+      }),
     );
   });
 });

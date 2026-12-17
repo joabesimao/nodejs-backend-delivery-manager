@@ -6,10 +6,13 @@ import {
   DeliverymanAccountInUseError,
   DeliverymanAccountNotFoundError,
   EmailInUseError,
+  InsufficientStockError,
   InvalidDeliverymanAccountRoleError,
   InvalidKmError,
+  InvalidOrderItemsError,
   LastAdminError,
   NotFoundError,
+  OrderCanceledError,
   OrderFieldChangeDeniedError,
   OrderStatusTransitionError,
   PlateInUseError,
@@ -41,12 +44,15 @@ describe("mapDomainError", () => {
     ["ResourceInUseError", new ResourceInUseError()],
     ["VehicleInUseError", new VehicleInUseError()],
     ["DeliverymanAccountInUseError", new DeliverymanAccountInUseError()],
+    ["InsufficientStockError", new InsufficientStockError(1)],
+    ["OrderCanceledError", new OrderCanceledError()],
   ])("should map %s to 409 with the same error as body", (_, error) => {
     expect(mapDomainError(error)).toEqual({ statusCode: 409, body: error });
   });
 
   test.each([
     ["InvalidKmError", new InvalidKmError()],
+    ["InvalidOrderItemsError", new InvalidOrderItemsError()],
     ["BarcodeInUseError", new BarcodeInUseError()],
     ["InvalidDeliverymanAccountRoleError", new InvalidDeliverymanAccountRoleError()],
   ])("should map %s to 400 with the same error as body", (_, error) => {

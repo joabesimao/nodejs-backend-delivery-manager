@@ -47,22 +47,38 @@ enum OrderStatus {
   actived
   delivered
   finished
+  canceled
 }
 
 model OrderDelivery {
-  id            Int          @id @default(autoincrement())
+  id            Int                 @id @default(autoincrement())
   quantity      String
   amount        Float
-  data          DateTime     @db.Timestamptz(3)
-  receivedAt    DateTime?    @default(now()) @db.Timestamptz(3)
-  finishedAt    DateTime?    @db.Timestamptz(3)
-  status        OrderStatus  @default(actived)
-  Register      Register     @relation(fields: [registerId], references: [id])
+  data          DateTime            @db.Timestamptz(3)
+  receivedAt    DateTime?           @default(now()) @db.Timestamptz(3)
+  finishedAt    DateTime?           @db.Timestamptz(3)
+  status        OrderStatus         @default(actived)
+  Register      Register            @relation(fields: [registerId], references: [id])
   registerId    Int
-  deliveryman   Deliveryman? @relation(fields: [deliverymanId], references: [id])
+  deliveryman   Deliveryman?        @relation(fields: [deliverymanId], references: [id])
   deliverymanId Int?
-  unitStore     UnitStore?   @relation(fields: [unitStoreId], references: [id])
+  unitStore     UnitStore?          @relation(fields: [unitStoreId], references: [id])
   unitStoreId   Int?
+  items         OrderDeliveryItem[]
+}
+
+model OrderDeliveryItem {
+  id              Int           @id @default(autoincrement())
+  orderDelivery   OrderDelivery @relation(fields: [orderDeliveryId], references: [id], onDelete: Cascade)
+  orderDeliveryId Int
+  product         Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productId       Int
+  quantity        Int
+  unitPrice       Decimal       @db.Decimal(10, 2)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@index([orderDeliveryId])
+  @@index([productId])
 }
 
 model Address {
@@ -189,22 +205,23 @@ model ChatMessage {
 }
 
 model Product {
-  id            Int                @id @default(autoincrement())
+  id            Int                 @id @default(autoincrement())
   name          String
-  price         Decimal            @db.Decimal(10, 2)
+  price         Decimal             @db.Decimal(10, 2)
   description   String
   category      String
   subcategory   String?
   brand         String?
   model         String?
   unit          String?
-  barcode       String?            @unique
-  status        Boolean            @default(true)
-  notes         String?            @db.Text
-  imageBase64   String?            @db.Text
+  barcode       String?             @unique
+  status        Boolean             @default(true)
+  notes         String?             @db.Text
+  imageBase64   String?             @db.Text
   imageMimeType String?
-  stock         Int                @default(0)
+  stock         Int                 @default(0)
   variations    ProductVariation[]
+  orderItems    OrderDeliveryItem[]
 }
 
 model ProductVariation {

@@ -69,7 +69,7 @@ describe("UpdateOrderDelivery Controller", () => {
     expect(httpResponse).toEqual(conflict(error));
   });
 
-  test.each(["canceled", "", null, 1])(
+  test.each(["", null, 1])(
     "Should return 400 if status is %p",
     async (status) => {
       const updateOrderDelivery = makeUpdateOrderDelivery();
