@@ -1,18 +1,15 @@
-import { UpdateOrderDelivery } from "../../../../domain/usescases/order-delivery/update-order-delivery";
+import { UpdateOrderDelivery } from "../../../../domain/usecases/order-delivery/update-order-delivery";
 import {
   badRequest,
-  conflict,
-  forbidden,
   ok,
   serverError,
 } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { InvalidParamError } from "../../../errors/invalid-params-error";
-import { OrderFieldChangeDeniedError } from "../../../errors/order-field-change-denied-error";
-import { OrderStatusTransitionError } from "../../../errors/order-status-transition-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
-const ORDER_STATUSES = ["actived", "delivered", "finished"];
+const ORDER_STATUSES = ["actived", "delivered", "finished", "canceled"];
 
 const parseAmount = (value: unknown): number => {
   if (typeof value === "number") {
@@ -50,7 +47,7 @@ export class UpdateOrderDeliveryController implements Controller {
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
       const accountId =
-        Number(httpRequest.headers?.accountId || 0) || undefined;
+        Number(httpRequest.actor?.id || 0) || undefined;
       const parsedId = Number(httpRequest.params.id);
 
       if (Number.isNaN(parsedId) || parsedId <= 0) {
@@ -60,7 +57,7 @@ export class UpdateOrderDeliveryController implements Controller {
       const requestBody: Record<string, unknown> = {
         ...httpRequest.body,
         accountId,
-        accountRole: httpRequest.headers?.accountRole,
+        accountRole: httpRequest.actor?.role,
       };
 
       if (requestBody.amount !== undefined) {
@@ -108,13 +105,7 @@ export class UpdateOrderDeliveryController implements Controller {
       );
       return ok(updateOrderDelivery);
     } catch (error) {
-      if (error instanceof OrderFieldChangeDeniedError) {
-        return forbidden(error);
-      }
-      if (error instanceof OrderStatusTransitionError) {
-        return conflict(error);
-      }
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

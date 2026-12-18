@@ -1,6 +1,6 @@
-import { AddRegister } from "../../../../domain/usescases/register/add-register";
-import { CpfInUseError } from "../../../errors";
-import { badRequest, conflict, ok, serverError } from "../../../helpers/http/http-helper";
+import { AddRegister } from "../../../../domain/usecases/register/add-register";
+import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 import { Validation } from "../../../protocols/validation";
@@ -26,10 +26,7 @@ export class AddRegisterController implements Controller {
         httpRequest.body.client
       );
       if (errorBodyClient) {
-        if (errorBodyClient instanceof CpfInUseError) {
-          return conflict(errorBodyClient);
-        }
-        return badRequest(errorBodyClient);
+        return mapDomainError(errorBodyClient) ?? badRequest(errorBodyClient);
       }
 
       const errorBodyAddress = await this.validationAddress.validate(
@@ -47,8 +44,9 @@ export class AddRegisterController implements Controller {
 
       return ok(result);
     } catch (error) {
-      if (error.code === "P2002" && error.meta?.target?.includes("cpf")) {
-        return conflict(new CpfInUseError());
+      const domainResponse = mapDomainError(error);
+      if (domainResponse) {
+        return domainResponse;
       }
       console.error("[AddRegisterController] Error:", error);
       return serverError(error);

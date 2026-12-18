@@ -1,8 +1,8 @@
 import { DeleteVehicleController } from "./delete-vehicle";
 import { HttpRequest } from "../../../protocols/http";
 import { conflict, ok, serverError } from "../../../helpers/http/http-helper";
-import { VehicleInUseError } from "../../../errors";
-import { DeleteVehicle } from "../../../../domain/usescases/vehicle/delete-vehicle";
+import { VehicleInUseError } from "../../../../domain/errors";
+import { DeleteVehicle } from "../../../../domain/usecases/vehicle/delete-vehicle";
 
 const makeFakeRequest = (): HttpRequest => ({
   params: { id: "1" },
@@ -55,7 +55,7 @@ describe("DeleteVehicle Controller", () => {
     jest
       .spyOn(deleteVehicleStub, "delete")
       .mockReturnValueOnce(
-        new Promise((resolve, reject) => reject(Object.assign(new Error(), { code: "P2003" })))
+        new Promise((resolve, reject) => reject(new VehicleInUseError()))
       );
     const httpResponse = await sut.handle(makeFakeRequest());
     expect(httpResponse).toEqual(conflict(new VehicleInUseError()));

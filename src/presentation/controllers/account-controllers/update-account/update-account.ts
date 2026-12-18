@@ -1,17 +1,14 @@
-import { UpdateAccount } from "../../../../domain/usescases/account/update-account";
+import { UpdateAccount } from "../../../../domain/usecases/account/update-account";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 import { Validation } from "../../../protocols/validation";
 import {
   badRequest,
-  forbidden,
   noExists,
   ok,
   serverError,
 } from "../../../helpers/http/http-helper";
-import { LastAdminError } from "../../../errors/last-admin-error";
-import { SelfActionError } from "../../../errors/self-action-error";
-import { EmailInUseError } from "../../../errors";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 
 export class UpdateAccountController implements Controller {
   constructor(
@@ -27,7 +24,7 @@ export class UpdateAccountController implements Controller {
       }
 
       const id = Number(httpRequest.params.id);
-      const requesterId = Number(httpRequest.headers?.accountId);
+      const requesterId = Number(httpRequest.actor?.id);
       const { name, email, role, active, password } = httpRequest.body;
 
       const account = await this.updateAccount.update(
@@ -42,13 +39,7 @@ export class UpdateAccountController implements Controller {
 
       return ok(account);
     } catch (error) {
-      if (error instanceof SelfActionError || error instanceof LastAdminError) {
-        return forbidden(error);
-      }
-      if (error instanceof EmailInUseError) {
-        return forbidden(error);
-      }
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

@@ -1,5 +1,13 @@
+import { DbUpdateChatMessage } from "../../data/usecases/chat-usecases";
 import { UpdateChatMessageController } from "../../presentation/controllers/chat-controllers";
+import { makeAccountScopeRepository, makeChatMessageRepository } from "./repositories";
 
 export const makeUpdateChatMessageController = (): UpdateChatMessageController => {
-  return new UpdateChatMessageController();
+  const chatMessageRepository = makeChatMessageRepository();
+  const updateChatMessage = new DbUpdateChatMessage(
+    chatMessageRepository,
+    makeAccountScopeRepository(),
+    chatMessageRepository,
+  );
+  return new UpdateChatMessageController(updateChatMessage);
 };

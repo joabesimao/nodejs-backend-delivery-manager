@@ -1,17 +1,13 @@
-import { DbLoadAccountByToken } from "../../data/usescases/account-usecases/load-account-by-token/db-load-account-by-token";
+import { DbLoadAccountByToken } from "../../data/usecases/account-usecases/load-account-by-token/db-load-account-by-token";
 import { JwtAdapter } from "../../infra/cryptography/jwt-adapter/jwt-adapter";
-import { AccountMySqlRepository } from "../../infra/db/mysql/account-repository/account-repository";
+import { LoadAccountByToken } from "../../domain/usecases/auth-middleware/load-account-by-token";
 import { AuthMiddleware } from "../../presentation/middlewares/auth-middleware";
 import { Middleware } from "../../presentation/protocols/middleware";
 import { env } from "../../../config/Env";
-import { prisma } from "../../infra/db/mysql/helpers";
+import { makeAccountRepository } from "./repositories";
 
-export const makeAuthMiddleware = (roles?: string[]): Middleware => {
-  const jwtAdapter = new JwtAdapter(env.JWT_SECRET);
-  const accountMySqlRepository = new AccountMySqlRepository(prisma);
-  const dbAccountByToken = new DbLoadAccountByToken(
-    jwtAdapter,
-    accountMySqlRepository,
-  );
-  return new AuthMiddleware(dbAccountByToken, roles);
-};
+export const makeDbLoadAccountByToken = (): LoadAccountByToken =>
+  new DbLoadAccountByToken(new JwtAdapter(env.JWT_SECRET), makeAccountRepository());
+
+export const makeAuthMiddleware = (roles?: string[]): Middleware =>
+  new AuthMiddleware(makeDbLoadAccountByToken(), roles);

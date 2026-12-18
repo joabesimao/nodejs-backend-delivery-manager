@@ -1,7 +1,8 @@
 import { DeleteCityController } from "./delete-city";
 import { HttpRequest } from "../../../protocols/http";
-import { ok, serverError } from "../../../helpers/http/http-helper";
-import { DeleteCity } from "../../../../domain/usescases/city/delete-city";
+import { conflict, ok, serverError } from "../../../helpers/http/http-helper";
+import { ResourceInUseError } from "../../../../domain/errors/resource-in-use-error";
+import { DeleteCity } from "../../../../domain/usecases/city/delete-city";
 
 const makeFakeRequest = (): HttpRequest => ({
   params: {
@@ -49,6 +50,14 @@ describe("DeleteCity Controller", () => {
       );
     const httpResponse = await sut.handle(makeFakeRequest());
     expect(httpResponse).toEqual(serverError(new Error()));
+  });
+
+  test("Should return 409 if DeleteCity throws ResourceInUseError", async () => {
+    const { sut, deleteCityStub } = makeSut();
+    const error = new ResourceInUseError();
+    jest.spyOn(deleteCityStub, "delete").mockRejectedValueOnce(error);
+    const httpResponse = await sut.handle(makeFakeRequest());
+    expect(httpResponse).toEqual(conflict(error));
   });
 
   test("Should return 200 on success", async () => {

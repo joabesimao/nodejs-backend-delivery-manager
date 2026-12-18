@@ -2,9 +2,10 @@ import { SignupController } from "./signup";
 import {
   AddAccount,
   AddAccountModel,
-} from "../../../../domain/usescases/signup/add-account";
+} from "../../../../domain/usecases/signup/add-account";
 import { HttpRequest } from "../../../protocols/http";
-import { EmailInUseError, MissingParamError } from "../../../errors";
+import { MissingParamError } from "../../../errors";
+import { EmailInUseError } from "../../../../domain/errors";
 import {
   badRequest,
   forbidden,
@@ -17,7 +18,7 @@ import {
   Authentication,
   AuthenticationModel,
   AuthenticationResult,
-} from "../../../../domain/usescases/authentication/authentication";
+} from "../../../../domain/usecases/authentication/authentication";
 
 const makeFakeAccountModel = (): AccountModel => ({
   id: 1,

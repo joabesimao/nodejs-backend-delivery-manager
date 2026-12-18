@@ -1,13 +1,14 @@
 import {
   AddProduct,
   AddProductModel,
-} from "../../../../domain/usescases/product/add-product/add-product";
+} from "../../../../domain/usecases/product/add-product/add-product";
 import { Product } from "../../../../domain/models/product/product";
 import { AddProductController } from "./add-product";
 import { HttpRequest } from "../../../protocols/http";
 import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
 import { Validation } from "../../../protocols/validation";
 import { MissingParamError, InvalidParamError } from "../../../errors";
+import { BarcodeInUseError } from "../../../../domain/errors";
 
 const makeFakeRequest = (): HttpRequest => ({
   body: {
@@ -25,6 +26,7 @@ const makeFakeProduct = (): Product => ({
   description: "any_description",
   category: "any_category",
   status: true,
+  stock: 5,
 });
 
 const makeAddProductStub = (): AddProduct => {
@@ -102,9 +104,7 @@ describe("AddProduct Controller", () => {
 
   test("Should return 400 if AddProduct throws a duplicate barcode error", async () => {
     const { sut, addProductStub } = makeSut();
-    const barcodeError: any = new Error("Unique constraint failed");
-    barcodeError.code = "P2002";
-    barcodeError.meta = { target: ["barcode"] };
+    const barcodeError = new BarcodeInUseError();
     jest.spyOn(addProductStub, "add").mockReturnValueOnce(Promise.reject(barcodeError));
     const httpResponse = await sut.handle(makeFakeRequest());
     expect(httpResponse).toEqual(badRequest(new InvalidParamError("barcode")));

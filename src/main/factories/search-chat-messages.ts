@@ -1,5 +1,11 @@
+import { DbSearchChatMessages } from "../../data/usecases/chat-usecases";
 import { SearchChatMessagesController } from "../../presentation/controllers/chat-controllers";
+import { makeAccountScopeRepository, makeChatMessageRepository } from "./repositories";
 
 export const makeSearchChatMessagesController = (): SearchChatMessagesController => {
-  return new SearchChatMessagesController();
+  const searchChatMessages = new DbSearchChatMessages(
+    makeAccountScopeRepository(),
+    makeChatMessageRepository(),
+  );
+  return new SearchChatMessagesController(searchChatMessages);
 };

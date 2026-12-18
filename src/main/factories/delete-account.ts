@@ -1,24 +1,23 @@
-import { LogMongoRepository } from "../../infra/db/mongodb/log-repository/log-mongo-repository";
+import { ConsoleLogErrorRepository } from "../../infra/log/console-log-error-repository";
 import { LogControllerDecorator } from "../decorators/log";
 import { Controller } from "../../presentation/protocols/controller";
-import { DbDeleteAccountById } from "../../data/usescases/account-usecases/delete-account/db-delete-account";
+import { DbDeleteAccountById } from "../../data/usecases/account-usecases/delete-account/db-delete-account";
 import { DeleteAccountController } from "../../presentation/controllers/account-controllers/delete-account/delete-account";
-import { AccountMySqlRepository } from "../../infra/db/mysql/account-repository/account-repository";
-import { prisma } from "../../infra/db/mysql/helpers/index";
+import { makeAccountRepository } from "./repositories";
 
 export const makeDeleteAccountController = (): Controller => {
-  const deleteAccountRepository = new AccountMySqlRepository(prisma);
+  const deleteAccountRepository = makeAccountRepository();
   const deleteAccountDelivery = new DbDeleteAccountById(
     deleteAccountRepository,
     deleteAccountRepository,
-    deleteAccountRepository
+    deleteAccountRepository,
   );
   const deleteaccountController = new DeleteAccountController(
-    deleteAccountDelivery
+    deleteAccountDelivery,
   );
-  const logErrorRepository = new LogMongoRepository();
+  const logErrorRepository = new ConsoleLogErrorRepository();
   return new LogControllerDecorator(
     deleteaccountController,
-    logErrorRepository
+    logErrorRepository,
   );
 };

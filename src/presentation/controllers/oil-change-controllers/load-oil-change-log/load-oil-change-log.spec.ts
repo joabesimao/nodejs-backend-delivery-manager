@@ -1,8 +1,9 @@
+import { makeFakeActor } from "../../../../test/actor-fixtures";
 import { LoadOilChangeLogController } from "./load-oil-change-log";
 import { HttpRequest } from "../../../protocols/http";
 import { ok, serverError } from "../../../helpers/http/http-helper";
 import { OilChangeLog } from "../../../../domain/models/oil-change/oil-change-log-model";
-import { LoadOilChangeLog, LoadOilChangeLogParams } from "../../../../domain/usescases/oil-change/load-oil-change-log";
+import { LoadOilChangeLog, LoadOilChangeLogParams } from "../../../../domain/usecases/oil-change/load-oil-change-log";
 
 const makeFakeRequest = (): HttpRequest => ({ query: { vehicleId: "1" } });
 
@@ -43,7 +44,14 @@ describe("LoadOilChangeLog Controller", () => {
     const { sut, loadOilChangeLogStub } = makeSut();
     const loadSpy = jest.spyOn(loadOilChangeLogStub, "load");
     await sut.handle(makeFakeRequest());
-    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 });
+    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 }, { actorAccountId: undefined });
+  });
+
+  test("Should pass the authenticated account as the actor", async () => {
+    const { sut, loadOilChangeLogStub } = makeSut();
+    const loadSpy = jest.spyOn(loadOilChangeLogStub, "load");
+    await sut.handle({ ...makeFakeRequest(), actor: makeFakeActor({ id: 5 }) });
+    expect(loadSpy).toHaveBeenCalledWith({ vehicleId: 1 }, { actorAccountId: 5 });
   });
 
   test("Should return 500 if LoadOilChangeLog throws", async () => {

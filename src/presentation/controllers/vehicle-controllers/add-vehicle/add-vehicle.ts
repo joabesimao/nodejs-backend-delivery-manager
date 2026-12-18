@@ -1,6 +1,6 @@
-import { AddVehicle } from "../../../../domain/usescases/vehicle/add-vehicle";
-import { PlateInUseError } from "../../../errors";
-import { badRequest, conflict, ok, serverError } from "../../../helpers/http/http-helper";
+import { AddVehicle } from "../../../../domain/usecases/vehicle/add-vehicle";
+import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 import { Validation } from "../../../protocols/validation";
@@ -15,18 +15,12 @@ export class AddVehicleController implements Controller {
     try {
       const error = await this.validation.validate(httpRequest.body);
       if (error) {
-        if (error instanceof PlateInUseError) {
-          return conflict(error);
-        }
-        return badRequest(error);
+        return mapDomainError(error) ?? badRequest(error);
       }
       const result = await this.addVehicle.add(httpRequest.body);
       return ok(result);
     } catch (error) {
-      if (error.code === "P2002" && error.meta?.target?.includes("plate")) {
-        return conflict(new PlateInUseError());
-      }
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

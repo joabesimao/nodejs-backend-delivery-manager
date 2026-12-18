@@ -13,9 +13,11 @@ export const serverError = (error: Error): HttpResponse => ({
   body: new ServerError(error.stack),
 });
 
-export const unauthorized = (): HttpResponse => ({
+export const unauthorized = (
+  error: Error = new UnauthorizedError(),
+): HttpResponse => ({
   statusCode: 401,
-  body: new UnauthorizedError(),
+  body: error,
 });
 
 export const ok = (data: any): HttpResponse => ({
@@ -34,11 +36,21 @@ export const forbidden = (error: Error): HttpResponse => ({
 });
 
 export const noExists = (): HttpResponse => ({
-  statusCode: 400,
+  statusCode: 404,
   body: new NoExistsError(),
+});
+
+export const notFound = (error: Error): HttpResponse => ({
+  statusCode: 404,
+  body: error,
 });
 
 export const conflict = (error: Error): HttpResponse => ({
   statusCode: 409,
   body: error,
+});
+
+export const serverErrorMessage = (error: string): HttpResponse => ({
+  statusCode: 500,
+  body: { error },
 });

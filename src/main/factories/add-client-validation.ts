@@ -4,8 +4,7 @@ import {
   CpfDuplicateValidation,
 } from "../../presentation/helpers/validators";
 import { Validation } from "../../presentation/protocols/validation";
-import { CpfDuplicateValidatorAdapter } from "../../utils/cpf-duplicate-validator-adapter";
-import { prisma } from "../../infra/db/mysql/helpers/index";
+import { makeClientRepository } from "./repositories";
 
 export const makeAddClientValidation = (): ValidationComposite => {
   const validations: Validation[] = [];
@@ -13,7 +12,7 @@ export const makeAddClientValidation = (): ValidationComposite => {
     validations.push(new RequireFieldsValidation(field));
   }
   validations.push(
-    new CpfDuplicateValidation(new CpfDuplicateValidatorAdapter(prisma))
+    new CpfDuplicateValidation(makeClientRepository())
   );
   return new ValidationComposite(validations);
 };

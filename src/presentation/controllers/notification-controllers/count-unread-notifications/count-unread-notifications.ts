@@ -1,4 +1,4 @@
-import { CountUnreadNotifications } from "../../../../domain/usescases/notification/count-unread-notifications";
+import { CountUnreadNotifications } from "../../../../domain/usecases/notification/count-unread-notifications";
 import { ok, serverError, unauthorized } from "../../../helpers/http/http-helper";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
@@ -8,7 +8,7 @@ export class CountUnreadNotificationsController implements Controller {
 
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
-      const recipientId = Number(httpRequest.headers?.accountId);
+      const recipientId = Number(httpRequest.actor?.id);
       if (!recipientId) {
         return unauthorized();
       }

@@ -1,12 +1,9 @@
 import { UpdateOrderDeliveryController } from "./update-order-delivery";
-import { UpdateOrderDelivery } from "../../../../domain/usescases/order-delivery/update-order-delivery";
+import { UpdateOrderDelivery } from "../../../../domain/usecases/order-delivery/update-order-delivery";
 import { OrderDeliveryModel } from "../../../../domain/models/order-delivery/order-delivery";
 import { UpdateOrderDeliveryModel } from "../../../../domain/models/order-delivery/update-order-delivery";
-import {
-  InvalidParamError,
-  OrderFieldChangeDeniedError,
-  OrderStatusTransitionError,
-} from "../../../errors";
+import { InvalidParamError } from "../../../errors";
+import { OrderFieldChangeDeniedError, OrderStatusTransitionError } from "../../../../domain/errors";
 import {
   badRequest,
   conflict,
@@ -15,6 +12,7 @@ import {
   serverError,
 } from "../../../helpers/http/http-helper";
 import { HttpRequest } from "../../../protocols/http";
+import { makeFakeActor } from "../../../../test/actor-fixtures";
 
 const makeFakeOrder = (): OrderDeliveryModel =>
   ({ id: 1, amount: 50, quantity: "2", status: "finished" } as unknown as OrderDeliveryModel);
@@ -30,7 +28,7 @@ const makeUpdateOrderDelivery = (): UpdateOrderDelivery => {
 
 const makeRequest = (body: Record<string, unknown> = {}): HttpRequest => ({
   params: { id: "1" },
-  headers: { accountId: 3, accountRole: "entregador" },
+  actor: makeFakeActor({ id: 3, role: "entregador" }),
   body: { status: "finished", ...body },
 });
 
@@ -71,7 +69,7 @@ describe("UpdateOrderDelivery Controller", () => {
     expect(httpResponse).toEqual(conflict(error));
   });
 
-  test.each(["canceled", "", null, 1])(
+  test.each(["", null, 1])(
     "Should return 400 if status is %p",
     async (status) => {
       const updateOrderDelivery = makeUpdateOrderDelivery();

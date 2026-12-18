@@ -1,22 +1,34 @@
 import { Controller } from "../../presentation/protocols/controller";
-import { HttpRequest } from "../../presentation/protocols/http";
+import { Actor, HttpRequest } from "../../presentation/protocols/http";
 import { Request, Response } from "express";
+
+type AuthenticatedRequest = Request & {
+  accountId?: number;
+  accountRole?: Actor["role"];
+  accountUnitStoreId?: number | null;
+};
+
+const readActor = (req: AuthenticatedRequest): Actor | undefined => {
+  if (typeof req.accountId !== "number" || !req.accountRole) return undefined;
+  return {
+    id: req.accountId,
+    role: req.accountRole,
+    unitStoreId: req.accountUnitStoreId ?? null,
+  };
+};
 
 export const adaptRoute = (controller: Controller) => {
   return async (req: Request, res: Response) => {
     try {
-      const requestWithAccount = req as Request & { accountId?: number };
+      const requestWithAccount = req as AuthenticatedRequest;
       const httpRequest: HttpRequest = {
         body: req.body,
         params: req.params,
         query: req.query,
-        headers: {
-          ...req.headers,
-          accountId: requestWithAccount.accountId,
-          accountRole: (req as any).accountRole,
-          accountUnitStoreId: (req as any).accountUnitStoreId,
-        },
+        headers: req.headers,
       };
+      const actor = readActor(requestWithAccount);
+      if (actor) httpRequest.actor = actor;
       const httpResponse = await controller.handle(httpRequest);
       if (httpResponse.statusCode >= 200 && httpResponse.statusCode <= 299) {
         res.status(httpResponse.statusCode).json(httpResponse.body);
@@ -24,6 +36,7 @@ export const adaptRoute = (controller: Controller) => {
         const errorBody = httpResponse.body;
         const errorMessage = errorBody?.message ||
                             (errorBody instanceof Error ? errorBody.message : null) ||
+                            (typeof errorBody?.error === "string" ? errorBody.error : null) ||
                             "Erro desconhecido";
         if (httpResponse.statusCode >= 500) {
         console.error("[route] internal_error", {
@@ -31,7 +44,7 @@ export const adaptRoute = (controller: Controller) => {
           path: req.originalUrl,
           accountId: requestWithAccount.accountId ?? null,
           statusCode: httpResponse.statusCode,
-          message: httpResponse.body?.message ?? "Internal server error",
+          message: httpResponse.body?.message ?? httpResponse.body?.error ?? "Internal server error",
         });
       }
 

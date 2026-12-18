@@ -1,23 +1,29 @@
-import { UpdateClient } from "../../../../domain/usescases/client/update-client";
-import { CpfInUseError } from "../../../errors";
-import { conflict, ok, serverError } from "../../../helpers/http/http-helper";
+import { UpdateClient } from "../../../../domain/usecases/client/update-client";
+import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
+import { Validation } from "../../../protocols/validation";
 
 export class UpdateClientController implements Controller {
-  constructor(private readonly updateClient: UpdateClient) {}
+  constructor(
+    private readonly updateClient: UpdateClient,
+    private readonly validation: Validation
+  ) {}
+
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
+      const error = await this.validation.validate(httpRequest.body);
+      if (error) {
+        return badRequest(error);
+      }
       const updateClient = await this.updateClient.update(
         httpRequest.params.id,
         httpRequest.body
       );
       return ok(updateClient);
     } catch (error) {
-      if (error.code === "P2002" && error.meta?.target?.includes("cpf")) {
-        return conflict(new CpfInUseError());
-      }
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

@@ -1,6 +1,7 @@
-import { UpdateFuelRefill, UpdateFuelRefillModel } from "../../../../domain/usescases/fuel-refill/update-fuel-refill";
-import { InvalidKmError } from "../../../errors";
+import { parseCivilDate } from "../../../../data/helpers/date-time";
+import { UpdateFuelRefill, UpdateFuelRefillModel } from "../../../../domain/usecases/fuel-refill/update-fuel-refill";
 import { badRequest, noExists, ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 import { Validation } from "../../../protocols/validation";
@@ -26,7 +27,7 @@ export class UpdateFuelRefillController implements Controller {
         ...(liters !== undefined && { liters: Number(liters) }),
         ...(pricePerLiter !== undefined && { pricePerLiter: Number(pricePerLiter) }),
         ...(totalValue !== undefined && { totalValue: Number(totalValue) }),
-        ...(refillDate !== undefined && { refillDate: new Date(refillDate) }),
+        ...(refillDate !== undefined && { refillDate: parseCivilDate(refillDate) }),
       };
       const result = await this.updateFuelRefill.update(Number(id), data);
       if (!result) {
@@ -34,10 +35,7 @@ export class UpdateFuelRefillController implements Controller {
       }
       return ok(result);
     } catch (error) {
-      if (error instanceof InvalidKmError) {
-        return badRequest(error);
-      }
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

@@ -1,6 +1,6 @@
-import { Prisma } from "@prisma/client";
-import { DeleteOrderDelivery } from "../../../../domain/usescases/order-delivery/delete-order-delivery";
-import { noExists, ok, serverError } from "../../../helpers/http/http-helper";
+import { DeleteOrderDelivery } from "../../../../domain/usecases/order-delivery/delete-order-delivery";
+import { ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
@@ -9,17 +9,14 @@ export class DeleteOrderDeliveryController implements Controller {
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
       const accountId =
-        Number(httpRequest.headers?.accountId || 0) || undefined;
+        Number(httpRequest.actor?.id || 0) || undefined;
       const result = await this.deleteOrderDelivery.delete(
         Number(httpRequest.params.id),
         accountId,
       );
       return ok(result);
     } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        return noExists();
-      }
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

@@ -1,5 +1,5 @@
-import { LoadAddress } from "../../../../domain/usescases/address/load-address";
-import { noContent, ok, serverError } from "../../../helpers/http/http-helper";
+import { LoadAddress } from "../../../../domain/usecases/address/load-address";
+import { ok, serverError } from "../../../helpers/http/http-helper";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
@@ -8,7 +8,7 @@ export class LoadAddressController implements Controller {
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
       const addressList = await this.loadAddress.load();
-      return addressList.length ? ok(addressList) : noContent();
+      return ok(addressList);
     } catch (error) {
       return serverError(error);
     }

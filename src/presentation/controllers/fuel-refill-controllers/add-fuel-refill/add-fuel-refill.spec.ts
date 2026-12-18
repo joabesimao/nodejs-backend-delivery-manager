@@ -2,9 +2,11 @@ import { AddFuelRefillController } from "./add-fuel-refill";
 import { HttpRequest } from "../../../protocols/http";
 import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
 import { FuelRefill } from "../../../../domain/models/fuel-refill/fuel-refill-model";
-import { AddFuelRefill, AddFuelRefillModel } from "../../../../domain/usescases/fuel-refill/add-fuel-refill";
+import { AddFuelRefill, AddFuelRefillModel } from "../../../../domain/usecases/fuel-refill/add-fuel-refill";
 import { Validation } from "../../../protocols/validation";
-import { MissingParamError, InvalidKmError } from "../../../errors";
+import { MissingParamError } from "../../../errors";
+import { InvalidKmError } from "../../../../domain/errors";
+import { makeFakeActor } from "../../../../test/actor-fixtures";
 
 const makeFakeRequest = (): HttpRequest => ({
   body: {
@@ -86,7 +88,7 @@ describe("AddFuelRefill Controller", () => {
   test("Should pass the authenticated account as the actor", async () => {
     const { sut, addFuelRefillStub } = makeSut();
     const addSpy = jest.spyOn(addFuelRefillStub, "add");
-    await sut.handle({ ...makeFakeRequest(), headers: { accountId: 7 } });
+    await sut.handle({ ...makeFakeRequest(), actor: makeFakeActor({ id: 7 }) });
     expect(addSpy).toHaveBeenCalledWith(expect.any(Object), { actorAccountId: 7 });
   });
 

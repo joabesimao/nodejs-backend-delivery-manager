@@ -1,12 +1,12 @@
-import { DbUpdateAddress } from "../../data/usescases/address-usecases/update-address/db-update-address";
-import { AddressMysqlRepository } from "../../infra/db/mysql/address-repository/address-repository";
+import { DbUpdateAddress } from "../../data/usecases/address-usecases/update-address/db-update-address";
 import { UpdateAddressController } from "../../presentation/controllers/address-controllers/update-address/update-address";
 import { Controller } from "../../presentation/protocols/controller";
-import { prisma } from "../../infra/db/mysql/helpers/index";
+import { makeAddressRepository } from "./repositories";
+import { makeUpdateAddressValidation } from "./update-address-validation";
 
 export const makeUpdateAddressController = (): Controller => {
-  const updateAddressRepository = new AddressMysqlRepository(prisma);
+  const updateAddressRepository = makeAddressRepository();
   const updateAddress = new DbUpdateAddress(updateAddressRepository);
-  const addressController = new UpdateAddressController(updateAddress);
+  const addressController = new UpdateAddressController(updateAddress, makeUpdateAddressValidation());
   return addressController;
 };

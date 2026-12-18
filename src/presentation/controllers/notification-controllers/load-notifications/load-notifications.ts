@@ -1,4 +1,4 @@
-import { LoadNotifications } from "../../../../domain/usescases/notification/load-notifications";
+import { LoadNotifications } from "../../../../domain/usecases/notification/load-notifications";
 import { ok, serverError, unauthorized } from "../../../helpers/http/http-helper";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
@@ -10,7 +10,7 @@ export class LoadNotificationsController implements Controller {
 
   async handle(httpRequest: HttpRequest): Promise<HttpResponse> {
     try {
-      const recipientId = Number(httpRequest.headers?.accountId);
+      const recipientId = Number(httpRequest.actor?.id);
       if (!recipientId) {
         return unauthorized();
       }

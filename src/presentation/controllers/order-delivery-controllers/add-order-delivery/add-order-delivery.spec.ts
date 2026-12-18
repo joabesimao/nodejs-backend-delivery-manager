@@ -1,12 +1,16 @@
 import {
   AddOrderDelivery,
   AddOrderDeliveryModel,
-} from "../../../../domain/usescases/order-delivery/add-order-delivery";
+} from "../../../../domain/usecases/order-delivery/add-order-delivery";
 import { AddOrderDeliveryController } from "./add-order-delivery";
 import { HttpRequest } from "../../../protocols/http";
-import { badRequest, ok, serverError } from "../../../helpers/http/http-helper";
+import { badRequest, conflict, ok, serverError } from "../../../helpers/http/http-helper";
 import { Validation } from "../../../protocols/validation";
 import { MissingParamError } from "../../../errors";
+import {
+  InsufficientStockError,
+  InvalidOrderItemsError,
+} from "../../../../domain/errors";
 import { InvalidParamError } from "../../../errors/invalid-params-error";
 import { OrderDeliveryModel } from "../../../../domain/models/order-delivery/order-delivery";
 import Mockdate from "mockdate";
@@ -256,5 +260,80 @@ describe("addOrderDelivery Controller", () => {
     expect(httpResponse).toEqual(
       badRequest(new Error("Dados invalidos para criar pedido"))
     );
+  });
+
+  describe("with items", () => {
+    const makeItemsRequest = (extra: Record<string, unknown> = {}): HttpRequest => ({
+      body: {
+        registerId: 1,
+        deliverymanId: 2,
+        items: [
+          { productId: 4, quantity: 2, extra: "ignored" },
+          { productId: 5, quantity: 1 },
+        ],
+        ...extra,
+      },
+    });
+
+    test("Should call addOrderDelivery with items and without amount and quantity", async () => {
+      const { sut, addOrderDeliveryStub } = makeSut();
+      const addSpy = jest.spyOn(addOrderDeliveryStub, "addOrderDelivery");
+      await sut.handle(makeItemsRequest());
+      expect(addSpy).toHaveBeenCalledWith({
+        registerId: 1,
+        deliverymanId: 2,
+        items: [
+          { productId: 4, quantity: 2 },
+          { productId: 5, quantity: 1 },
+        ],
+        accountId: undefined,
+      });
+    });
+
+    test("Should ignore amount and quantity sent together with items", async () => {
+      const { sut, addOrderDeliveryStub } = makeSut();
+      const addSpy = jest.spyOn(addOrderDeliveryStub, "addOrderDelivery");
+      await sut.handle(makeItemsRequest({ amount: -5, quantity: "99" }));
+      const arg = addSpy.mock.calls[0][0];
+      expect(arg.amount).toBeUndefined();
+      expect(arg.quantity).toBeUndefined();
+      expect(arg.items).toHaveLength(2);
+    });
+
+    test("Should return 200 on success", async () => {
+      const { sut } = makeSut();
+      const httpResponse = await sut.handle(makeItemsRequest());
+      expect(httpResponse).toEqual(ok(makeOrderDelivery()));
+    });
+
+    test("Should still return 400 if registerId is invalid", async () => {
+      const { sut } = makeSut();
+      const httpResponse = await sut.handle(makeItemsRequest({ registerId: "x" }));
+      expect(httpResponse.statusCode).toBe(400);
+    });
+
+    test("Should return 409 if the use case throws InsufficientStockError", async () => {
+      const { sut, addOrderDeliveryStub } = makeSut();
+      const error = new InsufficientStockError(4);
+      jest.spyOn(addOrderDeliveryStub, "addOrderDelivery").mockRejectedValueOnce(error);
+      const httpResponse = await sut.handle(makeItemsRequest());
+      expect(httpResponse).toEqual(conflict(error));
+    });
+
+    test("Should return 400 if the use case throws InvalidOrderItemsError", async () => {
+      const { sut, addOrderDeliveryStub } = makeSut();
+      const error = new InvalidOrderItemsError();
+      jest.spyOn(addOrderDeliveryStub, "addOrderDelivery").mockRejectedValueOnce(error);
+      const httpResponse = await sut.handle(makeItemsRequest());
+      expect(httpResponse).toEqual(badRequest(error));
+    });
+  });
+
+  test("Should still require a valid amount when items are absent", async () => {
+    const { sut } = makeSut();
+    const httpResponse = await sut.handle({
+      body: { registerId: 1, quantity: "1", amount: "abc" },
+    });
+    expect(httpResponse).toEqual(badRequest(new InvalidParamError("amount")));
   });
 });

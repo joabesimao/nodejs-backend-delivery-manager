@@ -1,5 +1,6 @@
-import { DeleteCity } from "../../../../domain/usescases/city/delete-city";
+import { DeleteCity } from "../../../../domain/usecases/city/delete-city";
 import { ok, serverError } from "../../../helpers/http/http-helper";
+import { mapDomainError } from "../../../helpers/http/map-domain-error";
 import { Controller } from "../../../protocols/controller";
 import { HttpRequest, HttpResponse } from "../../../protocols/http";
 
@@ -12,7 +13,7 @@ export class DeleteCityController implements Controller {
       const result = await this.deleteCity.delete(Number(id));
       return ok(result);
     } catch (error) {
-      return serverError(error);
+      return mapDomainError(error) ?? serverError(error);
     }
   }
 }

@@ -82,4 +82,79 @@ describe("OptionalFieldTypeValidation", () => {
       expect(error).toBeFalsy();
     });
   });
+
+  describe("positiveInteger field", () => {
+    const makeSut = (): OptionalFieldTypeValidation =>
+      new OptionalFieldTypeValidation("accountId", "positiveInteger");
+
+    test("Should not return if field is absent", () => {
+      expect(makeSut().validate({})).toBeFalsy();
+    });
+
+    test("Should not return if field is null", () => {
+      expect(makeSut().validate({ accountId: null })).toBeFalsy();
+    });
+
+    test("Should not return if field is a positive integer", () => {
+      expect(makeSut().validate({ accountId: 5 })).toBeFalsy();
+      expect(makeSut().validate({ accountId: 2147483647 })).toBeFalsy();
+    });
+
+    test.each([["a string", "5"], ["zero", 0], ["a negative", -1], ["a decimal", 1.5], ["NaN", NaN], ["a boolean", true], ["above INT4 range", 2147483648]])(
+      "Should return InvalidParamError if field is %s",
+      (_, value) => {
+        expect(makeSut().validate({ accountId: value })).toEqual(new InvalidParamError("accountId"));
+      },
+    );
+  });
+
+  describe("text field", () => {
+    const makeSut = (): OptionalFieldTypeValidation =>
+      new OptionalFieldTypeValidation("reference", "text");
+
+    test("Should not return if field is absent", () => {
+      expect(makeSut().validate({})).toBeFalsy();
+    });
+
+    test("Should not return if field is a string, even an empty one", () => {
+      expect(makeSut().validate({ reference: "any_reference" })).toBeFalsy();
+      expect(makeSut().validate({ reference: "" })).toBeFalsy();
+    });
+
+    test.each([["a number", 1], ["a boolean", true], ["an object", {}]])(
+      "Should return InvalidParamError if field is %s",
+      (_, value) => {
+        expect(makeSut().validate({ reference: value })).toEqual(new InvalidParamError("reference"));
+      },
+    );
+  });
+
+  describe("houseNumber field", () => {
+    const makeSut = (): OptionalFieldTypeValidation =>
+      new OptionalFieldTypeValidation("numberHouse", "houseNumber");
+
+    test("Should not return if field is absent", () => {
+      expect(makeSut().validate({})).toBeFalsy();
+    });
+
+    test.each([["zero", 0], ["an integer", 120], ["a digits string", "120"], ["INT4 max", 2147483647]])(
+      "Should not return if field is %s",
+      (_, value) => {
+        expect(makeSut().validate({ numberHouse: value })).toBeFalsy();
+      },
+    );
+
+    test.each([
+      ["a negative", -1],
+      ["a decimal", 1.5],
+      ["NaN", NaN],
+      ["above INT4 range", 2147483648],
+      ["an empty string", ""],
+      ["a non-digit string", "12a"],
+      ["a too long digits string", "1234567890"],
+      ["a boolean", true],
+    ])("Should return InvalidParamError if field is %s", (_, value) => {
+      expect(makeSut().validate({ numberHouse: value })).toEqual(new InvalidParamError("numberHouse"));
+    });
+  });
 });
