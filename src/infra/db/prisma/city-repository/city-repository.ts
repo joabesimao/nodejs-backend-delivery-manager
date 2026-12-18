@@ -6,7 +6,7 @@ import { UpdateCityRepository } from "../../../../data/protocols/db/city/update-
 import { City } from "../../../../domain/models/city/city-model";
 import { AddCityModel } from "../../../../domain/usecases/city/add-city";
 import { CityNameInUseError } from "../../../../domain/errors";
-import { rethrowUniqueError } from "../helpers/prisma-errors";
+import { rethrowDeleteError, rethrowUniqueError } from "../helpers/prisma-errors";
 
 const rethrowCityError = (error: unknown): never =>
   rethrowUniqueError(error, { name: () => new CityNameInUseError() });
@@ -43,9 +43,13 @@ export class CityMysqlRepository
   }
 
   async deleteOne(id: number): Promise<string> {
-    await this.prisma.city.delete({
-      where: { id: Number(id) },
-    });
+    try {
+      await this.prisma.city.delete({
+        where: { id: Number(id) },
+      });
+    } catch (error) {
+      rethrowDeleteError(error);
+    }
     return "Deletado com sucesso!";
   }
 }
