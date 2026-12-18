@@ -1,5 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { CityNameInUseError } from "../../../../domain/errors";
+import { NotFoundError } from "../../../../domain/errors/not-found-error";
+import { ResourceInUseError } from "../../../../domain/errors/resource-in-use-error";
 import { CityMysqlRepository } from "./city-repository";
 
 const makeUniqueError = (target: string[]) =>
@@ -134,6 +136,22 @@ describe("City MySql Repository", () => {
       const { sut, prisma } = makeSut();
       prisma.city.delete.mockRejectedValueOnce(new Error());
       await expect(sut.deleteOne(1)).rejects.toThrow();
+    });
+
+    test("Should throw ResourceInUseError on P2003", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.city.delete.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("x", { code: "P2003", clientVersion: "6.7.0" }),
+      );
+      await expect(sut.deleteOne(1)).rejects.toBeInstanceOf(ResourceInUseError);
+    });
+
+    test("Should throw NotFoundError on P2025", async () => {
+      const { sut, prisma } = makeSut();
+      prisma.city.delete.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError("x", { code: "P2025", clientVersion: "6.7.0" }),
+      );
+      await expect(sut.deleteOne(1)).rejects.toBeInstanceOf(NotFoundError);
     });
   });
 });
