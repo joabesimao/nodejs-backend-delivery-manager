@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/joabesimao/nodejs-backend-delivery-manager/compare/1.2.0...1.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **docs:** corrigir a documentação da API em produção ([65112db](https://github.com/joabesimao/nodejs-backend-delivery-manager/commit/65112db9500c970e8bf7548d12daab8232610623))
+
 # [1.2.0](https://github.com/joabesimao/nodejs-backend-delivery-manager/compare/1.1.0...1.2.0) (2026-12-18)
 
 
